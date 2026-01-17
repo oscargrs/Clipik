@@ -51,11 +51,7 @@ pip install customtkinter yt-dlp pillow requests
 Para gerar um ficheiro `.exe` único para distribuição, utiliza o **PyInstaller**:
 
 ```bash
-pyinstaller --noconfirm --onefile --windowed \
---icon "clipik.ico" \
---add-data "clipik.png;." \
---add-data "ffmpeg.exe;." \
---name "Clipik" main.py
+pyinstaller --noconfirm --onefile --windowed --icon "clipik.ico" --add-data "clipik.png;." --add-data "ffmpeg.exe;." --name "Clipik" main.py
 ```
 
 ## Estrutura do Repositório
@@ -130,11 +126,7 @@ pip install customtkinter yt-dlp pillow requests
 To generate a single .exe file for distribution, use **PyInstaller**:
 
 ```bash
-pyinstaller --noconfirm --onefile --windowed \
---icon "clipik.ico" \
---add-data "clipik.png;." \
---add-data "ffmpeg.exe;." \
---name "Clipik" main.py
+pyinstaller --noconfirm --onefile --windowed --icon "clipik.ico" --add-data "clipik.png;." --add-data "ffmpeg.exe;." --name "Clipik" main.py
 ```
 
 ## Repository Structure
