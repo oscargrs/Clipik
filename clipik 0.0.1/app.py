@@ -1,295 +1,145 @@
 import os
+import sys
 import threading
 import customtkinter as ctk
-from tkinter import messagebox
+from tkinter import filedialog, messagebox
 import yt_dlp
-from PIL import Image
-import requests
-from io import BytesIO
-import sys
-import webbrowser # Necessário para abrir o link do GitHub
 
-# --- FUNÇÃO DE CAMINHO PARA RECURSOS ---
-def resource_path(relative_path):
-    try:
-        base_path = sys._MEIPASS
-    except Exception:
-        base_path = os.path.abspath(".")
-    return os.path.join(base_path, relative_path)
+# --- CONFIGURAÇÃO INICIAL ---
+ctk.set_appearance_mode("Dark")  # Modo escuro
+ctk.set_default_color_theme("blue")  # Tema azul (parecido com seu CSS)
 
-COLOR_BG = "#0f172a"
-COLOR_CARD = "#1e293b"
-COLOR_ACCENT = "#3b82f6"
-COLOR_SUCCESS = "#10b981"
-COLOR_TEXT_MAIN = "#ffffff"
-
-ctk.set_appearance_mode("Dark")
-
-class ClipikPro(ctk.CTk):
+class EnokStreamApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("Clipik - Pro Downloader")
-        self.geometry("850x760") # Aumentado um pouco para acomodar os créditos
-        self.configure(fg_color=COLOR_BG)
+        # Configuração da Janela
+        self.title("EnokStream | Pro Downloader")
+        self.geometry("700x500")
+        self.resizable(False, False)
+
+        # Título
+        self.title_label = ctk.CTkLabel(self, text="EnokStream", font=("Roboto", 32, "bold"), text_color="#3b82f6")
+        self.title_label.pack(pady=(30, 5))
         
-        # Variável para controlar a mensagem do primeiro download
-        self.is_first_download = True
+        self.subtitle = ctk.CTkLabel(self, text="Baixe vídeos e áudios de forma fácil e rápida", text_color="gray")
+        self.subtitle.pack(pady=(0, 20))
 
-        # --- CORREÇÃO: Criar a pasta imediatamente ao abrir o app ---
-        self.out_folder = "Clipik - Downloads"
-        if not os.path.exists(self.out_folder):
-            try: os.makedirs(self.out_folder)
-            except: pass
+        # Área de Input
+        self.input_frame = ctk.CTkFrame(self)
+        self.input_frame.pack(pady=10, padx=40, fill="x")
 
-        try:
-            icon_file = resource_path("clipik.ico")
-            if os.path.exists(icon_file):
-                self.iconbitmap(icon_file)
-                self.after(200, lambda: self.iconbitmap(icon_file))
-        except: pass
+        self.url_entry = ctk.CTkEntry(self.input_frame, placeholder_text="Cole o URL do YouTube aqui...", height=40)
+        self.url_entry.pack(side="left", fill="x", expand=True, padx=(10, 10), pady=10)
 
-        # --- UI LAYOUT ---
-        self.setup_header()
+        # Opções de Formato (Radio Buttons)
+        self.format_var = ctk.StringVar(value="video")
         
-        self.subtitle = ctk.CTkLabel(self, text="Clipik - O jeito mais rápido de baixar vídeos e áudios", font=("Inter", 14), text_color="#ffffff")
-        self.subtitle.pack(pady=(5, 20))
+        self.radio_frame = ctk.CTkFrame(self, fg_color="transparent")
+        self.radio_frame.pack(pady=10)
 
-        # Barra de busca
-        self.search_container = ctk.CTkFrame(self, fg_color="transparent")
-        self.search_container.pack(pady=10, padx=50, fill="x")
-
-        self.url_entry = ctk.CTkEntry(
-            self.search_container, 
-            placeholder_text="Cole o link do YouTube aqui...", 
-            height=50, 
-            fg_color="#020617", 
-            border_color="#334155",
-            text_color=COLOR_TEXT_MAIN,
-            font=("Inter", 14)
-        )
-        self.url_entry.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        self.radio_video = ctk.CTkRadioButton(self.radio_frame, text="Vídeo (MP4)", variable=self.format_var, value="video")
+        self.radio_video.pack(side="left", padx=20)
         
-        self.search_btn = ctk.CTkButton(
-            self.search_container, 
-            text="BUSCAR", 
-            width=140, 
-            height=50, 
-            font=("Inter", 14, "bold"),
-            fg_color=COLOR_ACCENT,
-            hover_color="#2563eb",
-            text_color_disabled="#ffffff",
-            command=self.fetch_info_thread
-        )
-        self.search_btn.pack(side="right")
+        self.radio_audio = ctk.CTkRadioButton(self.radio_frame, text="Áudio (MP3)", variable=self.format_var, value="audio")
+        self.radio_audio.pack(side="left", padx=20)
 
-        # --- COMPONENTE DE LOADING (Geral) ---
-        self.loading_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.loading_text = ctk.CTkLabel(self.loading_frame, text="Analisando vídeo, aguarde...", font=("Inter", 14, "italic"), text_color=COLOR_ACCENT)
-        self.loading_text.pack()
-        self.loading_bar = ctk.CTkProgressBar(self.loading_frame, width=300, height=8, indeterminate_speed=1.5, progress_color=COLOR_ACCENT)
-        self.loading_bar.pack(pady=10)
+        # Botão de Download
+        self.download_btn = ctk.CTkButton(self, text="BAIXAR AGORA", command=self.start_download_thread, height=50, font=("Roboto", 16, "bold"), fg_color="#059669", hover_color="#047857")
+        self.download_btn.pack(pady=30, padx=40, fill="x")
 
-        # Card de Informações
-        self.info_card = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=20, border_width=1, border_color="#334155")
+        # Barra de Progresso e Status
+        self.status_label = ctk.CTkLabel(self, text="")
+        self.status_label.pack()
         
-        self.thumb_label = ctk.CTkLabel(self.info_card, text="")
-        self.thumb_label.grid(row=0, column=0, padx=25, pady=25, rowspan=4)
+        self.progress_bar = ctk.CTkProgressBar(self, width=400)
+        self.progress_bar.set(0)
+        self.progress_bar.pack(pady=10)
+        self.progress_bar.pack_forget() # Esconde a barra no início
 
-        self.video_title = ctk.CTkLabel(
-            self.info_card, text="", 
-            font=("Inter", 18, "bold"), 
-            text_color=COLOR_TEXT_MAIN,
-            wraplength=400, justify="left"
-        )
-        self.video_title.grid(row=0, column=1, sticky="nw", pady=(25, 0), padx=(0, 20))
-
-        self.quality_menu = ctk.CTkOptionMenu(
-            self.info_card, 
-            values=[], 
-            width=220, 
-            height=35,
-            fg_color="#0f172a",
-            button_color=COLOR_ACCENT,
-            button_hover_color="#2563eb"
-        )
-        self.quality_menu.grid(row=1, column=1, sticky="w", pady=10)
-
-        self.progress_label = ctk.CTkLabel(self.info_card, text="Progresso: 0%", font=("Inter", 12), text_color="#94a3b8")
-        self.progress_label.grid(row=2, column=1, sticky="w", pady=(10, 0))
-        
-        self.p_bar = ctk.CTkProgressBar(self.info_card, width=350, height=10, progress_color=COLOR_ACCENT, fg_color="#020617")
-        self.p_bar.grid(row=3, column=1, sticky="w", pady=(0, 25))
-        self.p_bar.set(0)
-
-        # Botões de Download
-        self.dl_container = ctk.CTkFrame(self, fg_color="transparent")
-        
-        self.btn_video = ctk.CTkButton(
-            self.dl_container, text="BAIXAR VÍDEO", 
-            fg_color=COLOR_ACCENT, height=45, width=180, 
-            font=("Inter", 13, "bold"),
-            text_color_disabled="#ffffff",
-            command=lambda: self.start_dl_thread("video")
-        )
-        self.btn_video.pack(side="left", padx=10)
-        
-        self.btn_audio = ctk.CTkButton(
-            self.dl_container, text="BAIXAR MP3", 
-            fg_color=COLOR_SUCCESS, height=45, width=180, 
-            font=("Inter", 13, "bold"),
-            text_color_disabled="#ffffff",
-            command=lambda: self.start_dl_thread("audio")
-        )
-        self.btn_audio.pack(side="left", padx=10)
-
-        # Créditos GitHub no final
-        self.github_label = ctk.CTkLabel(
-            self, text="github.com/oscargrs", 
-            font=("Inter", 12, "underline"), 
-            text_color="#64748b", 
-            cursor="hand2"
-        )
-        self.github_label.pack(side="bottom", pady=15)
-        self.github_label.bind("<Button-1>", lambda e: webbrowser.open("https://github.com/oscargrs"))
-
-    def setup_header(self):
-        try:
-            img_path = resource_path("clipik.png")
-            if os.path.exists(img_path):
-                logo_img = Image.open(img_path)
-                self.ctk_logo = ctk.CTkImage(light_image=logo_img, dark_image=logo_img, size=(180, 180))
-                self.header = ctk.CTkLabel(self, image=self.ctk_logo, text="")
-            else: raise Exception
-        except:
-            self.header = ctk.CTkLabel(self, text="CLIPIK", font=("Inter", 48, "bold"), text_color=COLOR_ACCENT)
-        self.header.pack(pady=(30, 0))
-
-    def fetch_info_thread(self):
+    def start_download_thread(self):
         url = self.url_entry.get()
-        if not url: return
-        self.info_card.pack_forget()
-        self.dl_container.pack_forget()
-        self.search_btn.configure(state="disabled", text="BUSCANDO...")
-        self.loading_text.configure(text="Analisando vídeo, aguarde...")
-        self.loading_frame.pack(pady=40)
-        self.loading_bar.start()
-        threading.Thread(target=self.fetch_info, args=(url,), daemon=True).start()
+        if not url:
+            messagebox.showwarning("Atenção", "Por favor, insira uma URL.")
+            return
 
-    def fetch_info(self, url):
-        try:
-            with yt_dlp.YoutubeDL({'quiet': True, 'nocheckcertificate': True}) as ydl:
-                info = ydl.extract_info(url, download=False)
-                formats = []
-                seen_res = set()
-                for f in info.get('formats', []):
-                    if f.get('vcodec') != 'none' and f.get('height'):
-                        res = f"{f['height']}p"
-                        if res not in seen_res:
-                            formats.append(f"{res} ({f['ext']})")
-                            seen_res.add(res)
-                formats = sorted(formats, key=lambda x: int(x.split('p')[0]), reverse=True)
-                resp = requests.get(info['thumbnail'], timeout=10)
-                img = Image.open(BytesIO(resp.content))
-                ctk_img = ctk.CTkImage(img, size=(280, 158))
-                self.after(0, lambda: self.display_video_info(info['title'], formats, ctk_img))
-        except:
-            self.after(0, self.stop_loading)
-            self.after(0, lambda: messagebox.showerror("Erro", "Link inválido ou erro de conexão."))
-
-    def stop_loading(self):
-        self.loading_bar.stop()
-        self.loading_frame.pack_forget()
-        self.search_btn.configure(state="normal", text="BUSCAR")
-        self.btn_video.configure(state="normal", text="BAIXAR VÍDEO")
-        self.btn_audio.configure(state="normal", text="BAIXAR MP3")
-
-    def display_video_info(self, title, formats, img):
-        self.stop_loading()
-        self.info_card.pack(pady=30, padx=50, fill="x")
-        self.dl_container.pack(pady=10)
-        self.video_title.configure(text=title)
-        self.quality_menu.configure(values=formats)
-        self.quality_menu.set(formats[0])
-        self.thumb_label.configure(image=img)
-        self.p_bar.set(0)
-        self.progress_label.configure(text="Pronto para baixar")
-
-    def progress_hook(self, d):
-        if d['status'] == 'downloading':
-            p = d.get('_percent_str', '0%').replace('%','')
-            try:
-                float_p = float(p) / 100
-                self.after(0, lambda: self.update_progress_ui(float_p, f"Baixando: {p.strip()}%"))
-            except: pass
-        elif d['status'] == 'finished':
-            self.after(0, lambda: self.update_progress_ui(1, "Convertendo arquivo..."))
-
-    def update_progress_ui(self, val, text):
-        self.p_bar.set(val)
-        self.progress_label.configure(text=text)
-
-    def start_dl_thread(self, mode):
-        if mode == "video":
-            self.btn_video.configure(state="disabled", text="BAIXANDO...")
-        else:
-            self.btn_audio.configure(state="disabled", text="BAIXANDO...")
+        # Desabilita botão para evitar cliques duplos
+        self.download_btn.configure(state="disabled", text="PROCESSANDO...")
+        self.progress_bar.pack(pady=10) # Mostra barra
+        self.progress_bar.start()
         
-        # Define a mensagem de download baseada se é a primeira vez
-        if self.is_first_download:
-            msg = "O primeiro download demora um pouco mais (iniciando codecs)..."
-        else:
-            msg = "Iniciando download..."
+        # Roda o download em uma thread separada para não travar a janela
+        threading.Thread(target=self.run_download, args=(url,)).start()
 
-        self.loading_text.configure(text=msg)
-        self.loading_frame.pack(pady=10)
-        self.loading_bar.start()
-
-        url = self.url_entry.get()
-        quality = self.quality_menu.get().split('p')[0]
-        threading.Thread(target=self.download, args=(url, mode, quality), daemon=True).start()
-
-    def download(self, url, mode, quality):
-        if not os.path.exists(self.out_folder): os.makedirs(self.out_folder)
+    def run_download(self, url):
+        mode = self.format_var.get()
         
-        ffmpeg_exe = resource_path("ffmpeg.exe")
-        ffmpeg_dir = os.path.dirname(ffmpeg_exe)
-        suffix = f" [{quality}p]" if mode == "video" else " [192kbps]"
+        # Define onde salvar
+        save_dir = "downloads"
+        if not os.path.exists(save_dir):
+            os.makedirs(save_dir)
 
+        # Opções do yt-dlp
         ydl_opts = {
-            'outtmpl': f'{self.out_folder}/%(title)s{suffix}.%(ext)s',
-            'progress_hooks': [self.progress_hook],
+            'outtmpl': os.path.join(save_dir, '%(title)s.%(ext)s'),
+            'quiet': True,
             'nocheckcertificate': True,
-            'ffmpeg_location': ffmpeg_dir if os.path.exists(ffmpeg_exe) else None,
-            'overwrites': False,
-            'retries': 10,
-            'fragment_retries': 10,
-            'continuedl': True
         }
 
-        if mode == "audio":
+        if mode == 'audio':
+            self.update_status("Extraindo áudio...")
             ydl_opts.update({
                 'format': 'bestaudio/best',
-                'postprocessors': [{'key': 'FFmpegExtractAudio','preferredcodec': 'mp3','preferredquality': '192'}],
+                'postprocessors': [{
+                    'key': 'FFmpegExtractAudio',
+                    'preferredcodec': 'mp3',
+                    'preferredquality': '192',
+                }],
             })
         else:
+            self.update_status("Baixando melhor vídeo...")
             ydl_opts.update({
-                'format': f'bestvideo[height<={quality}]+bestaudio/best[ext=m4a]/best[height<={quality}]',
-                'merge_output_format': 'mp4'
+                'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
             })
 
         try:
+            # Importante: Garantir que ffmpeg.exe esteja na pasta ou no PATH
+            # Se você tiver o ffmpeg.exe na mesma pasta do script:
+            ffmpeg_local = os.path.join(os.getcwd(), 'ffmpeg.exe')
+            if os.path.exists(ffmpeg_local):
+                ydl_opts['ffmpeg_location'] = os.getcwd()
+
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                self.update_status("Baixando...")
                 ydl.download([url])
-            # Se completou com sucesso, desativa a flag de primeiro download
-            self.is_first_download = False
-            self.after(0, lambda: messagebox.showinfo("Sucesso", f"Download concluído!\nSalvo em: {self.out_folder}"))
+            
+            self.finish_download(True)
         except Exception as e:
-            self.after(0, lambda: messagebox.showerror("Erro", f"Erro: {e}"))
-        
-        self.after(0, self.stop_loading)
-        self.after(0, lambda: self.progress_label.configure(text="Download concluído!"))
+            print(e)
+            self.finish_download(False, str(e))
+
+    def update_status(self, text):
+        # Atualiza o texto na thread principal
+        self.status_label.configure(text=text)
+
+    def finish_download(self, success, error_msg=""):
+        self.progress_bar.stop()
+        self.progress_bar.pack_forget()
+        self.download_btn.configure(state="normal", text="BAIXAR AGORA")
+        self.status_label.configure(text="")
+
+        if success:
+            messagebox.showinfo("Sucesso", "Download concluído! Verifique a pasta 'downloads'.")
+        else:
+            messagebox.showerror("Erro", f"Falha no download:\n{error_msg}")
 
 if __name__ == "__main__":
-    app = ClipikPro()
+    # Garante suporte a DPI alto no Windows (texto nítido)
+    try:
+        from ctypes import windll
+        windll.shcore.SetProcessDpiAwareness(1)
+    except:
+        pass
+
+    app = EnokStreamApp()
     app.mainloop()
