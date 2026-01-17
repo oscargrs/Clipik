@@ -35,6 +35,7 @@ Para executar o projeto a partir do código-fonte, é necessário:
 
 ```bash
 pip install customtkinter yt-dlp pillow requests
+```
 
 ## Como Utilizar
 
@@ -55,6 +56,7 @@ pyinstaller --noconfirm --onefile --windowed \
 --add-data "clipik.png;." \
 --add-data "ffmpeg.exe;." \
 --name "Clipik" main.py
+```
 
 ## Estrutura do Repositório
 
@@ -112,6 +114,7 @@ To run the project from the source code, the following is required:
 
 ```bash
 pip install customtkinter yt-dlp pillow requests
+```
 
 ## How to Use
 
@@ -132,6 +135,7 @@ pyinstaller --noconfirm --onefile --windowed \
 --add-data "clipik.png;." \
 --add-data "ffmpeg.exe;." \
 --name "Clipik" main.py
+```
 
 ## Repository Structure
 
@@ -141,6 +145,7 @@ pyinstaller --noconfirm --onefile --windowed \
 ├── clipik.ico             # Application icon
 ├── ffmpeg.exe             # Media processing engine (Windows)
 └── Clipik - Downloads/    # Folder automatically generated for downloads
+```
 
 ## License and Credits
 
