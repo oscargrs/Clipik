@@ -62,6 +62,7 @@ pyinstaller --noconfirm --onefile --windowed --icon "clipik.ico" --add-data "cli
 ├── clipik.ico             # Ícone da aplicação
 ├── ffmpeg.exe             # Motor de processamento de media (Windows)
 └── Clipik - Downloads/    # Pasta gerada automaticamente para os downloads
+```
 
 ## Licença e Créditos
 
