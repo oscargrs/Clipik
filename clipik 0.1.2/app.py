@@ -7,9 +7,8 @@ from PIL import Image
 import requests
 from io import BytesIO
 import sys
-import webbrowser # Necessário para abrir o link do GitHub
+import webbrowser
 
-# --- FUNÇÃO DE CAMINHO PARA RECURSOS ---
 def resource_path(relative_path):
     try:
         base_path = sys._MEIPASS
@@ -30,13 +29,11 @@ class ClipikPro(ctk.CTk):
         super().__init__()
 
         self.title("Clipik - Pro Downloader")
-        self.geometry("850x760") # Aumentado um pouco para acomodar os créditos
+        self.geometry("850x760")
         self.configure(fg_color=COLOR_BG)
         
-        # Variável para controlar a mensagem do primeiro download
         self.is_first_download = True
 
-        # --- CORREÇÃO: Criar a pasta imediatamente ao abrir o app ---
         self.out_folder = "Clipik - Downloads"
         if not os.path.exists(self.out_folder):
             try: os.makedirs(self.out_folder)
@@ -49,13 +46,11 @@ class ClipikPro(ctk.CTk):
                 self.after(200, lambda: self.iconbitmap(icon_file))
         except: pass
 
-        # --- UI LAYOUT ---
         self.setup_header()
         
         self.subtitle = ctk.CTkLabel(self, text="Clipik - O jeito mais rápido de baixar vídeos e áudios", font=("Inter", 14), text_color="#ffffff")
         self.subtitle.pack(pady=(5, 20))
 
-        # Barra de busca
         self.search_container = ctk.CTkFrame(self, fg_color="transparent")
         self.search_container.pack(pady=10, padx=50, fill="x")
 
@@ -83,14 +78,12 @@ class ClipikPro(ctk.CTk):
         )
         self.search_btn.pack(side="right")
 
-        # --- COMPONENTE DE LOADING (Geral) ---
         self.loading_frame = ctk.CTkFrame(self, fg_color="transparent")
         self.loading_text = ctk.CTkLabel(self.loading_frame, text="Analisando vídeo, aguarde...", font=("Inter", 14, "italic"), text_color=COLOR_ACCENT)
         self.loading_text.pack()
         self.loading_bar = ctk.CTkProgressBar(self.loading_frame, width=300, height=8, indeterminate_speed=1.5, progress_color=COLOR_ACCENT)
         self.loading_bar.pack(pady=10)
 
-        # Card de Informações
         self.info_card = ctk.CTkFrame(self, fg_color=COLOR_CARD, corner_radius=20, border_width=1, border_color="#334155")
         
         self.thumb_label = ctk.CTkLabel(self.info_card, text="")
@@ -122,7 +115,6 @@ class ClipikPro(ctk.CTk):
         self.p_bar.grid(row=3, column=1, sticky="w", pady=(0, 25))
         self.p_bar.set(0)
 
-        # Botões de Download
         self.dl_container = ctk.CTkFrame(self, fg_color="transparent")
         
         self.btn_video = ctk.CTkButton(
@@ -143,7 +135,6 @@ class ClipikPro(ctk.CTk):
         )
         self.btn_audio.pack(side="left", padx=10)
 
-        # Créditos GitHub no final
         self.github_label = ctk.CTkLabel(
             self, text="github.com/oscargrs", 
             font=("Inter", 12, "underline"), 
@@ -235,7 +226,6 @@ class ClipikPro(ctk.CTk):
         else:
             self.btn_audio.configure(state="disabled", text="BAIXANDO...")
         
-        # Define a mensagem de download baseada se é a primeira vez
         if self.is_first_download:
             msg = "O primeiro download demora um pouco mais (iniciando codecs)..."
         else:
@@ -265,8 +255,8 @@ class ClipikPro(ctk.CTk):
             'retries': 10,
             'fragment_retries': 10,
             'continuedl': True,
-            'quiet': True,           # Adicionado para evitar alertas do Windows
-            'no_warnings': True      # Adicionado para compatibilidade limpa
+            'quiet': True,
+            'no_warnings': True
         }
 
         if mode == "audio":
@@ -275,8 +265,6 @@ class ClipikPro(ctk.CTk):
                 'postprocessors': [{'key': 'FFmpegExtractAudio','preferredcodec': 'mp3','preferredquality': '192'}],
             })
         else:
-            # --- CORREÇÃO DE COMPATIBILIDADE: Força áudio AAC (m4a) e vídeo MP4 ---
-            # Isso evita o codec Opus que o reprodutor do Windows não suporta nativamente
             ydl_opts.update({
                 'format': f'bestvideo[height<={quality}][ext=mp4]+bestaudio[ext=m4a]/best[height<={quality}][ext=mp4]/best',
                 'merge_output_format': 'mp4'
@@ -285,7 +273,6 @@ class ClipikPro(ctk.CTk):
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 ydl.download([url])
-            # Se completou com sucesso, desativa a flag de primeiro download
             self.is_first_download = False
             self.after(0, lambda: messagebox.showinfo("Sucesso", f"Download concluído!\nSalvo em: {self.out_folder}"))
         except Exception as e:
