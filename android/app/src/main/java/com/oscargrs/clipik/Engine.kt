@@ -55,6 +55,7 @@ enum class Platform(val label: String, val color: Long) {
 }
 
 class ClipikException(message: String) : Exception(message)
+class PausedException : Exception("Pausado")
 
 /**
  * Motor de download: yt-dlp + Python + ffmpeg empacotados pelo youtubedl-android.
@@ -102,12 +103,13 @@ object Engine {
         runCatching { YoutubeDL.getInstance().versionName(context) }.getOrNull()
 
     // ------------------------------------------------------------------ info
-    suspend fun fetchInfo(url: String): MediaInfo = withContext(Dispatchers.IO) {
+    suspend fun fetchInfo(context: Context, url: String): MediaInfo = withContext(Dispatchers.IO) {
         awaitReady()
         val request = YoutubeDLRequest(url).apply {
             addOption("--dump-single-json")
             addOption("--no-playlist")
             addOption("--no-warnings")
+            Accounts.cookiesFile(context)?.let { addOption("--cookies", it.absolutePath) }
         }
         val response = try {
             YoutubeDL.getInstance().execute(request, "info")
@@ -157,24 +159,32 @@ object Engine {
     }
 
     // -------------------------------------------------------------- download
+    /** Pasta de trabalho do download: fixa por download, para o "Continuar" retomar os arquivos .part. */
+    fun workDir(context: Context, job: DownloadJob) = File(context.cacheDir, "dl/${job.id}")
+
+    fun discard(context: Context, job: DownloadJob) {
+        workDir(context, job).deleteRecursively()
+    }
+
     /**
-     * Baixa para uma pasta temporária e depois publica na Galeria (vídeo) ou em
-     * Música (MP3). Retorna os arquivos publicados.
+     * Baixa para uma pasta de trabalho e depois publica na Galeria (vídeo), em Imagens (GIF)
+     * ou em Música (MP3). Retorna os arquivos publicados.
+     * Se [isPaused] for true quando o processo for interrompido, os arquivos parciais ficam
+     * guardados e [PausedException] é lançada.
      */
     suspend fun download(
         context: Context,
-        info: MediaInfo,
-        audio: Boolean,
-        height: Int?,
-        kbps: Int,
+        job: DownloadJob,
+        isPaused: () -> Boolean,
         onProgress: (Float, String) -> Unit,
     ): List<Uri> = withContext(Dispatchers.IO) {
         awaitReady()
-        val work = File(context.cacheDir, "dl/${System.currentTimeMillis()}").apply { mkdirs() }
-        val suffix = when {
-            audio -> " [${kbps}kbps]"
-            height != null -> " [${height}p]"
-            else -> ""
+        val info = job.info
+        val work = workDir(context, job).apply { mkdirs() }
+        val suffix = when (job.mode) {
+            Mode.AUDIO -> " [${job.kbps}kbps]"
+            Mode.GIF -> " [GIF ${job.gifStart}s]"
+            Mode.VIDEO -> job.height?.let { " [${it}p]" } ?: ""
         }
         val name = if (info.platform == Platform.YOUTUBE) "%(title).120B$suffix.%(ext)s"
         else "%(title).80B [%(id)s]$suffix.%(ext)s"
@@ -183,18 +193,30 @@ object Engine {
             addOption("--no-playlist")
             addOption("--no-mtime")
             addOption("--newline")
+            addOption("--continue")
             addOption("--retries", 10)
             addOption("--fragment-retries", 10)
             addOption("-o", File(work, name).absolutePath)
-            if (audio) {
-                addOption("-f", "bestaudio/best")
-                addOption("-x")
-                addOption("--audio-format", "mp3")
-                addOption("--audio-quality", "${kbps}K")
-            } else {
-                val h = height?.let { "[height<=$it]" } ?: ""
-                addOption("-f", "bv*$h[ext=mp4]+ba[ext=m4a]/bv*$h+ba/b$h/b")
-                addOption("--merge-output-format", "mp4")
+            Accounts.cookiesFile(context)?.let { addOption("--cookies", it.absolutePath) }
+            when (job.mode) {
+                Mode.AUDIO -> {
+                    addOption("-f", "bestaudio/best")
+                    addOption("-x")
+                    addOption("--audio-format", "mp3")
+                    addOption("--audio-quality", "${job.kbps}K")
+                }
+                Mode.GIF -> {
+                    // só o trecho escolhido, convertido com paleta própria (cores boas, tamanho ok)
+                    addOption("-f", "bv*[height<=720]/b[height<=720]/bv*/b")
+                    addOption("--download-sections", "*${job.gifStart}-${job.gifStart + job.gifLength}")
+                    addOption("--recode-video", "gif")
+                    addOption("--postprocessor-args", "VideoConvertor:-an -vf ${gifFilter(job.gifWidth)} -loop 0")
+                }
+                Mode.VIDEO -> {
+                    val h = job.height?.let { "[height<=$it]" } ?: ""
+                    addOption("-f", "bv*$h[ext=mp4]+ba[ext=m4a]/bv*$h+ba/b$h/b")
+                    addOption("--merge-output-format", "mp4")
+                }
             }
         }
 
@@ -203,6 +225,7 @@ object Engine {
                 val text = when {
                     line.contains("[Merger]") -> "Juntando áudio e vídeo…"
                     line.contains("[ExtractAudio]") -> "Convertendo para MP3…"
+                    line.contains("[VideoConvertor]") -> "Criando o GIF…"
                     progress > 0 -> buildString {
                         append("Baixando… ${progress.toInt()}%")
                         if (eta > 0) append("  ·  ${eta / 60}:${"%02d".format(eta % 60)} restantes")
@@ -211,16 +234,17 @@ object Engine {
                 }
                 onProgress((progress / 100f).coerceIn(0f, 1f), text)
             }
-        } catch (e: YoutubeDL.CanceledException) {
-            work.deleteRecursively()
-            throw ClipikException("Download cancelado.")
         } catch (e: Exception) {
+            if (isPaused()) throw PausedException()          // mantém os .part para continuar
             work.deleteRecursively()
+            if (e is YoutubeDL.CanceledException) throw ClipikException(CANCELED)
             throw ClipikException(friendlyError(e.message.orEmpty()))
         }
 
         onProgress(1f, "Salvando…")
-        val files = work.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }.orEmpty()
+        val files = work.listFiles()?.filter {
+            it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.contains(".part-Frag")
+        }.orEmpty()
         if (files.isEmpty()) throw ClipikException("O download terminou, mas nenhum arquivo foi gerado.")
         val uris = files.map { publish(context, it) }
         work.deleteRecursively()
@@ -231,22 +255,29 @@ object Engine {
         YoutubeDL.getInstance().destroyProcessById(PROCESS_ID)
     }
 
+    const val CANCELED = "Download cancelado."
     private const val PROCESS_ID = "clipik-download"
 
-    /** Copia o arquivo para Movies/Clipik ou Music/Clipik (aparece na Galeria / no app de música). */
+    private fun gifFilter(width: Int) =
+        "fps=15,scale=$width:-2:flags=lanczos,split[a][b];" +
+            "[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5"
+
+    /** Copia o arquivo para Movies/, Pictures/ ou Music/Clipik (aparece na Galeria / no app de música). */
     private fun publish(context: Context, file: File): Uri {
         val ext = file.extension.lowercase()
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
-        val isAudio = mime.startsWith("audio")
-        val collection = if (isAudio) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        else MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val (collection, dir) = when {
+            mime.startsWith("audio") ->
+                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to Environment.DIRECTORY_MUSIC
+            mime.startsWith("image") ->
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to Environment.DIRECTORY_PICTURES
+            else ->
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to Environment.DIRECTORY_MOVIES
+        }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(
-                MediaStore.MediaColumns.RELATIVE_PATH,
-                (if (isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES) + "/Clipik"
-            )
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/Clipik")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
@@ -270,7 +301,7 @@ object Engine {
                     "ou pelos dados móveis (a outra rede), ou espere alguns minutos."
             listOf("login required", "log in", "sign in", "rate-limit", "rate limit",
                 "requested content is not available", "cookies").any { it in low } ->
-                "Esse conteúdo pede login, o que o Clipik para celular ainda não suporta."
+                "Esse conteúdo pede login. Toque no ícone de conta (canto superior direito) e entre no site."
             "audio codec" in low && "ffprobe" in low -> "Esse vídeo não tem áudio para virar MP3."
             "no video could be found" in low -> "Não há vídeo nesse post."
             "unsupported url" in low -> "Esse site ou link não é suportado."

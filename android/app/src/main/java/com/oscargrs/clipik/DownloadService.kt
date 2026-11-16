@@ -1,5 +1,6 @@
 package com.oscargrs.clipik
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -22,29 +23,45 @@ import kotlinx.coroutines.launch
 
 /**
  * Serviço em primeiro plano que faz o download. Mostra o progresso numa notificação
- * (com "Cancelar") e continua rodando com o app minimizado ou fechado pelos recentes.
+ * (com "Pausar" e "Cancelar") e continua rodando com o app minimizado ou fechado pelos recentes.
  */
 class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var working = false
+    @Volatile private var working = false
     private var lastNotify = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_CANCEL) {
-            Engine.cancel()
-            return START_NOT_STICKY
-        }
         ensureChannels(this)
-        val job = Downloads.takePending()
-        // startForeground precisa ser chamado logo, mesmo se não houver trabalho
+        // Sempre que o serviço é iniciado com startForegroundService, precisa chamar startForeground logo
+        val title = Downloads.state.value.job?.info?.title ?: "Clipik"
         ServiceCompat.startForeground(
-            this, NOTIF_PROGRESS, progressNotification(job?.info?.title ?: "Clipik", "Preparando…", 0f),
+            this, NOTIF_PROGRESS, progressNotification(title, "Preparando…", 0f),
             if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
         )
+
+        when (intent?.action) {
+            ACTION_PAUSE -> {
+                Downloads.pause()
+                if (!working) stopIfIdle(startId)
+                return START_NOT_STICKY
+            }
+            ACTION_CANCEL -> {
+                Downloads.cancel(this)
+                if (!working) stopIfIdle(startId)
+                return START_NOT_STICKY
+            }
+            ACTION_RESUME -> {
+                // o Downloads.resume dispara outro comando (sem ação) que faz o download
+                if (Downloads.state.value.paused) Downloads.resume(this) else stopIfIdle(startId)
+                return START_NOT_STICKY
+            }
+        }
+
+        val job = Downloads.takePending()
         if (job == null || working) {
-            if (!working) stopSelf()
+            stopIfIdle(startId)
             return START_NOT_STICKY
         }
         working = true
@@ -52,10 +69,17 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun stopIfIdle(startId: Int) {
+        if (working) return
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        if (Downloads.state.value.paused) notify(NOTIF_PROGRESS, pausedNotification())
+        stopSelf(startId)
+    }
+
     private suspend fun run(job: DownloadJob) {
         val title = job.info.title
         try {
-            val uris = Engine.download(this, job.info, job.audio, job.height, job.kbps) { p, text ->
+            val uris = Engine.download(this, job, { Downloads.pauseRequested }) { p, text ->
                 Downloads.progress(p, text)
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastNotify > 700) {   // não inundar o sistema de notificações
@@ -63,15 +87,23 @@ class DownloadService : Service() {
                     notify(NOTIF_PROGRESS, progressNotification(title, text, p))
                 }
             }
-            val where = if (job.audio) "Música › Clipik" else "Galeria › Clipik"
+            val where = when (job.mode) {
+                Mode.AUDIO -> "Música › Clipik"
+                Mode.GIF -> "Imagens › Clipik"
+                Mode.VIDEO -> "Galeria › Clipik"
+            }
             Downloads.done(uris, "Salvo em $where")
             finish()
             notify(NOTIF_DONE, doneNotification(title, "Salvo em $where", uris.firstOrNull()))
+        } catch (e: PausedException) {
+            Downloads.paused()
+            finish()
+            notify(NOTIF_PROGRESS, pausedNotification())
         } catch (e: Exception) {
             val msg = e.message ?: "O download falhou."
             Downloads.failed(msg)
             finish()
-            if (msg != "Download cancelado.") notify(NOTIF_DONE, failedNotification(title, msg))
+            if (msg != Engine.CANCELED) notify(NOTIF_DONE, failedNotification(title, msg))
         }
     }
 
@@ -81,9 +113,9 @@ class DownloadService : Service() {
         stopSelf()
     }
 
-    // Android 15+: serviços "dataSync" têm limite de tempo; se estourar, cancela com aviso
+    // Android 15+: serviços "dataSync" têm limite de tempo; se estourar, pausa (dá para continuar depois)
     override fun onTimeout(startId: Int, fgsType: Int) {
-        Engine.cancel()
+        Downloads.pause()
     }
 
     override fun onDestroy() {
@@ -98,6 +130,10 @@ class DownloadService : Service() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    private fun action(action: String, code: Int): PendingIntent = PendingIntent.getForegroundService(
+        this, code, Intent(this, DownloadService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
+    )
+
     private fun progressNotification(title: String, text: String, p: Float) =
         NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(R.drawable.ic_stat_download)
@@ -109,14 +145,24 @@ class DownloadService : Service() {
             .setSilent(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openAppIntent())
-            .addAction(
-                0, "Cancelar",
-                PendingIntent.getService(
-                    this, 1, Intent(this, DownloadService::class.java).setAction(ACTION_CANCEL),
-                    PendingIntent.FLAG_IMMUTABLE,
-                ),
-            )
+            .addAction(0, "Pausar", action(ACTION_PAUSE, 1))
+            .addAction(0, "Cancelar", action(ACTION_CANCEL, 2))
             .build()
+
+    private fun pausedNotification(): Notification {
+        val s = Downloads.state.value
+        return NotificationCompat.Builder(this, CHANNEL_PROGRESS)
+            .setSmallIcon(R.drawable.ic_stat_download)
+            .setContentTitle(s.job?.info?.title ?: "Clipik")
+            .setContentText(s.text.ifBlank { "Pausado" })
+            .setProgress(100, (s.progress * 100).toInt(), false)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(openAppIntent())
+            .addAction(0, "Continuar", action(ACTION_RESUME, 3))
+            .addAction(0, "Cancelar", action(ACTION_CANCEL, 2))
+            .build()
+    }
 
     private fun doneNotification(title: String, text: String, uri: Uri?) =
         NotificationCompat.Builder(this, CHANNEL_DONE)
@@ -128,7 +174,7 @@ class DownloadService : Service() {
             .setContentIntent(
                 uri?.let {
                     PendingIntent.getActivity(
-                        this, 2,
+                        this, 4,
                         Intent(Intent.ACTION_VIEW).setDataAndType(it, contentResolver.getType(it))
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -147,7 +193,7 @@ class DownloadService : Service() {
             .setContentIntent(openAppIntent())
             .build()
 
-    private fun notify(id: Int, n: android.app.Notification) {
+    private fun notify(id: Int, n: Notification) {
         try {
             NotificationManagerCompat.from(this).notify(id, n)
         } catch (_: SecurityException) {
@@ -156,11 +202,16 @@ class DownloadService : Service() {
     }
 
     companion object {
+        private const val ACTION_PAUSE = "com.oscargrs.clipik.PAUSE"
+        private const val ACTION_RESUME = "com.oscargrs.clipik.RESUME"
         private const val ACTION_CANCEL = "com.oscargrs.clipik.CANCEL"
         private const val CHANNEL_PROGRESS = "progress"
         private const val CHANNEL_DONE = "done"
         private const val NOTIF_PROGRESS = 1
         private const val NOTIF_DONE = 2
+
+        fun clearNotification(context: Context) =
+            NotificationManagerCompat.from(context).cancel(NOTIF_PROGRESS)
 
         fun ensureChannels(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java)

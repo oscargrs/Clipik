@@ -32,6 +32,8 @@
 | 🌐 **4 plataformas** | **YouTube**, **X/Twitter** (posts com vídeo), **Twitch** (clipes e VODs) e **Instagram** (reels e posts, inclusive carrosséis com vários vídeos). |
 | 🎬 **Vídeo em MP4** | Escolha a qualidade — de 144p a 4K, conforme o que o vídeo oferece. Arquivos que tocam em qualquer lugar: Windows, TV, celular. |
 | 🎵 **Música em MP3** | Extraia só o áudio em 128, 192 ou 320 kbps. |
+| 🎞️ **GIF** | Escolha de onde começar e a duração (3 a 30 s) e transforme o trecho em GIF animado, com cores otimizadas. |
+| ⏸️ **Pausar e continuar** | Pause um download e continue depois de onde parou. |
 | 🔐 **Login pelo navegador** | Para posts que exigem conta (comum no Instagram), o Clipik usa o login que você já tem no navegador. |
 | 📊 **Progresso em tempo real** | Porcentagem, velocidade e tempo restante; no fim, **Mostrar arquivo** abre a pasta com o arquivo selecionado. |
 | 📁 **Pasta à sua escolha** | Por padrão salva em `Downloads\Clipik - Downloads`; mude quando quiser. |
@@ -87,12 +89,14 @@ Lives não são baixadas enquanto acontecem. Quando a live da Twitch terminar, b
 O Clipik também tem versão para celular (Android 10 ou mais novo), com o mesmo visual e as mesmas plataformas. Tudo roda no próprio celular — sem servidor.
 
 - **Compartilhar → Clipik:** no app do YouTube, X, Instagram ou Twitch, toque em *Compartilhar* e escolha o Clipik. A busca começa sozinha.
-- Vídeos vão para a **Galeria** (`Movies/Clipik`) e MP3 para **Música** (`Music/Clipik`).
+- Vídeo, **MP3** ou **GIF**. Vídeos vão para a **Galeria** (`Movies/Clipik`), GIFs para **Imagens** (`Pictures/Clipik`) e MP3 para **Música** (`Music/Clipik`).
+- Download em segundo plano, com **Pausar**, **Continuar** e **Cancelar** no app e na notificação.
+- **Login no Instagram e no X** (ícone de conta, no canto superior direito) para posts que exigem conta. O login fica só no celular.
 - O motor de download (yt-dlp) **se atualiza sozinho** uma vez por dia, então o app continua funcionando quando os sites mudam.
 
 **Instalação:** baixe o APK na [página de releases](https://github.com/oscargrs/Clipik/releases/latest) — `Clipik-android-arm64.apk` serve para quase todos os celulares (use o `armeabi-v7a` em aparelhos antigos de 32 bits) — e permita a instalação de apps desconhecidos quando o Android pedir.
 
-> No celular ainda não há login, então posts do Instagram que exigem conta não abrem. Se o YouTube pedir verificação anti-robô, troque de rede (Wi-Fi ↔ dados móveis).
+> O Google não permite login dentro de outros apps, então no celular não há login no YouTube. Se o YouTube pedir verificação anti-robô, troque de rede (Wi-Fi ↔ dados móveis). No Windows, use a opção **Login** com o Firefox.
 
 O código está em [`android/`](android) (Kotlin + Jetpack Compose + [youtubedl-android](https://github.com/JunkFood02/youtubedl-android)). Para compilar: `cd android` e `.\gradlew.bat assembleRelease` (precisa do JDK 17 e do Android SDK).
 
@@ -148,6 +152,8 @@ O Clipik é um projeto **open-source** de [oscargrs](https://github.com/oscargrs
 - **4 platforms:** YouTube, X/Twitter (video posts), Twitch (clips and VODs) and Instagram (reels and posts, including multi-video carousels).
 - **MP4 video** from 144p up to 4K, playable anywhere.
 - **MP3 audio** at 128, 192 or 320 kbps.
+- **GIF**: pick a start time and length (3–30 s) and turn that clip into an animated GIF.
+- **Pause and resume** downloads.
 - **Browser login** for posts that require an account (common on Instagram).
 - **Live progress** with speed and time remaining; **Mostrar arquivo** opens the folder with the file selected.
 - **Lightweight:** ~20 MB. FFmpeg is downloaded automatically (~87 MB, once) to `%LOCALAPPDATA%\Clipik` the first time it is needed.
@@ -165,7 +171,7 @@ O Clipik é um projeto **open-source** de [oscargrs](https://github.com/oscargrs
 
 ### Android
 
-There is also an Android version (Android 10+) in [`android/`](android): share a link to Clipik from the YouTube/X/Instagram/Twitch app and it downloads on the phone itself (no server). Videos go to the Gallery, MP3s to Music, and yt-dlp updates itself daily. Get the APK from the [releases page](https://github.com/oscargrs/Clipik/releases/latest) (`Clipik-android-arm64.apk` fits almost every phone).
+There is also an Android version (Android 10+) in [`android/`](android): share a link to Clipik from the YouTube/X/Instagram/Twitch app and it downloads on the phone itself (no server). Video, MP3 or GIF; background downloads with pause/resume; in-app login for Instagram and X; yt-dlp updates itself daily. Get the APK from the [releases page](https://github.com/oscargrs/Clipik/releases/latest) (`Clipik-android-arm64.apk` fits almost every phone).
 
 ### Developers
 

@@ -24,6 +24,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleShare(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        vm.refreshAccounts()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleShare(intent)

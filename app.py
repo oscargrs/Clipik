@@ -15,6 +15,7 @@ import customtkinter as ctk
 from tkinter import filedialog, messagebox
 from PIL import Image, ImageDraw, ImageOps
 import yt_dlp
+from yt_dlp.utils import download_range_func
 
 try:
     from tkinterdnd2 import TkinterDnD, DND_TEXT, DND_FILES
@@ -76,6 +77,20 @@ def find_ffmpeg():
             return d
     found = shutil.which("ffmpeg")
     return os.path.dirname(found) if found else None
+
+
+def use_ffmpeg(folder):
+    """Põe o ffmpeg no PATH do processo. O yt-dlp só procura no PATH para baixar trechos
+    (usado no GIF) e guarda em cache o resultado da primeira procura, então limpamos o cache."""
+    if folder and folder not in os.environ.get("PATH", "").split(os.pathsep):
+        os.environ["PATH"] = folder + os.pathsep + os.environ.get("PATH", "")
+    try:
+        from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+        for name in ("ffmpeg", "ffprobe"):
+            FFmpegPostProcessor._version_cache.pop(name, None)
+            FFmpegPostProcessor._features_cache.pop(name, None)
+    except Exception:
+        pass
 
 
 def download_ffmpeg(on_progress):
@@ -140,6 +155,36 @@ PLATFORMS = {
 }
 
 # Navegadores de onde o yt-dlp pode ler o login (cookies)
+GIF_WIDTHS = ["480 px", "320 px", "640 px"]
+GIF_LENGTHS = ["3 s", "5 s", "10 s", "15 s", "30 s"]
+
+
+def gif_filter(width):
+    """15 fps + paleta própria do trecho: GIF com cores boas e tamanho razoável."""
+    return (f"fps=15,scale={width}:-2:flags=lanczos,split[a][b];"
+            "[a]palettegen=max_colors=128:stats_mode=diff[p];"
+            "[b][p]paletteuse=dither=bayer:bayer_scale=5")
+
+
+def parse_time(text):
+    """'1:05', '65' ou '0:01:05' -> segundos. None se inválido."""
+    parts = (text or "").strip().split(":")
+    try:
+        nums = [int(p) for p in parts]
+    except ValueError:
+        return None
+    if not nums or len(nums) > 3 or any(n < 0 for n in nums):
+        return None
+    total = 0
+    for n in nums:
+        total = total * 60 + n
+    return total
+
+
+class PauseRequested(Exception):
+    """Levantada no progress hook para interromper o yt-dlp quando o usuário pausa."""
+
+
 BROWSERS = {"Sem login": None, "Firefox": "firefox", "Edge": "edge", "Chrome": "chrome",
             "Brave": "brave", "Opera": "opera"}
 
@@ -281,6 +326,9 @@ class Clipik(*_Base):
             else "Sem login"
         self.entry_count = 1
         self.has_audio = True
+        self.pause_requested = False
+        self.paused_args = None
+        use_ffmpeg(find_ffmpeg())
         self.info = None
         self.busy = False
         self.last_file = None
@@ -403,7 +451,7 @@ class Clipik(*_Base):
                                    justify="left", anchor="w", wraplength=360)
         self.v_meta.pack(fill="x", anchor="w", pady=(4, 14))
 
-        self.mode = ctk.CTkSegmentedButton(meta, values=["Vídeo", "Áudio MP3"], height=34,
+        self.mode = ctk.CTkSegmentedButton(meta, values=["Vídeo", "Áudio MP3", "GIF"], height=34,
                                            font=self.f_small, corner_radius=10,
                                            fg_color=SURFACE_2, unselected_color=SURFACE_2,
                                            unselected_hover_color=BORDER,
@@ -412,13 +460,27 @@ class Clipik(*_Base):
         self.mode.set("Vídeo")
         self.mode.pack(anchor="w")
 
-        self.quality = ctk.CTkOptionMenu(meta, values=["-"], width=200, height=34, corner_radius=10,
-                                         font=self.f_small, dropdown_font=self.f_small,
-                                         fg_color=SURFACE_2, button_color=SURFACE_2,
-                                         button_hover_color=BORDER, text_color=TEXT,
-                                         dropdown_fg_color=SURFACE_2, dropdown_hover_color=BORDER,
-                                         dropdown_text_color=TEXT)
-        self.quality.pack(anchor="w", pady=(10, 0))
+        opts_row = ctk.CTkFrame(meta, fg_color="transparent")
+        opts_row.pack(anchor="w", pady=(10, 0))
+        menu_style = dict(height=34, corner_radius=10, font=self.f_small, dropdown_font=self.f_small,
+                          fg_color=SURFACE_2, button_color=SURFACE_2, button_hover_color=BORDER,
+                          text_color=TEXT, dropdown_fg_color=SURFACE_2, dropdown_hover_color=BORDER,
+                          dropdown_text_color=TEXT)
+        self.quality = ctk.CTkOptionMenu(opts_row, values=["-"], width=200, **menu_style)
+        self.quality.pack(side="left")
+
+        # Opções do GIF: de onde começar e quantos segundos (GIF longo fica enorme)
+        self.gif_opts = ctk.CTkFrame(opts_row, fg_color="transparent")
+        ctk.CTkLabel(self.gif_opts, text="Início", font=self.f_small, text_color=MUTED).pack(
+            side="left", padx=(12, 6))
+        self.gif_start = ctk.CTkEntry(self.gif_opts, width=62, height=34, corner_radius=10,
+                                      border_width=1, fg_color=BG, border_color=BORDER,
+                                      text_color=TEXT, font=self.f_small, justify="center")
+        self.gif_start.insert(0, "0:00")
+        self.gif_start.pack(side="left")
+        self.gif_len = ctk.CTkOptionMenu(self.gif_opts, values=GIF_LENGTHS, width=78, **menu_style)
+        self.gif_len.set("5 s")
+        self.gif_len.pack(side="left", padx=(8, 0))
 
         bottom = ctk.CTkFrame(self.card, fg_color="transparent")
         bottom.pack(fill="x", padx=20, pady=20)
@@ -428,6 +490,9 @@ class Clipik(*_Base):
                                     hover_color=ACCENT_HOVER, text_color_disabled="#cfe0ff",
                                     command=self.start_download)
         self.dl_btn.pack(side="right")
+        self.pause_btn = ctk.CTkButton(bottom, text="Pausar", width=96, height=46, corner_radius=12,
+                                       font=self.f_btn, fg_color=SURFACE_2, hover_color=BORDER,
+                                       text_color=TEXT, command=self.pause_download)
 
         prog = ctk.CTkFrame(bottom, fg_color="transparent")
         prog.pack(side="left", fill="x", expand=True, padx=(0, 18))
@@ -510,6 +575,8 @@ class Clipik(*_Base):
         self.dl_btn.configure(state=state)
         self.mode.configure(state=state)
         self.quality.configure(state=state)
+        self.gif_start.configure(state=state)
+        self.gif_len.configure(state=state)
 
     # ------------------------------------------------------- drag and drop
     def on_drag_enter(self, event):
@@ -590,15 +657,28 @@ class Clipik(*_Base):
         if not self.info:
             return
         if value == "Vídeo":
-            self.quality.configure(values=self.video_qualities)
+            self.quality.configure(values=self.video_qualities, width=200)
             self.quality.set(self.video_qualities[0])
+            self.gif_opts.pack_forget()
+        elif value == "GIF":
+            self.quality.configure(values=GIF_WIDTHS, width=104)
+            self.quality.set(GIF_WIDTHS[0])
+            self.gif_opts.pack(side="left")
+            # vídeo curto: o GIF pega ele inteiro
+            dur = self.info.get("duration")
+            if dur and dur <= 30:
+                self.gif_start.delete(0, "end"); self.gif_start.insert(0, "0:00")
+                self.gif_len.set(next((v for v in GIF_LENGTHS if int(v.split()[0]) >= dur), GIF_LENGTHS[-1]))
         else:
             options = ["320 kbps", "192 kbps", "128 kbps"]
-            self.quality.configure(values=options)
+            self.quality.configure(values=options, width=200)
             self.quality.set("192 kbps")
+            self.gif_opts.pack_forget()
         self.reset_download_button()
 
     def reset_download_button(self):
+        self.paused_args = None
+        self.pause_btn.pack_forget()
         self.dl_btn.configure(text="Baixar", fg_color=ACCENT, hover_color=ACCENT_HOVER,
                               command=self.start_download)
         self.p_bar.configure(progress_color=ACCENT)
@@ -686,32 +766,77 @@ class Clipik(*_Base):
     def start_download(self):
         if not self.info or self.busy:
             return
-        audio = self.mode.get() != "Vídeo"
-        if audio and not self.has_audio:
+        mode = {"Vídeo": "video", "Áudio MP3": "audio", "GIF": "gif"}[self.mode.get()]
+        if mode == "audio" and not self.has_audio:
             self.p_label.configure(text="Esse vídeo não tem áudio para virar MP3.", text_color=DANGER)
             return
+        gif = None
+        if mode == "gif":
+            start = parse_time(self.gif_start.get())
+            if start is None:
+                self.p_label.configure(text="Início inválido. Use minutos:segundos, ex.: 1:05",
+                                       text_color=DANGER)
+                return
+            dur = self.info.get("duration")
+            if dur and start >= dur:
+                self.p_label.configure(text=f"O vídeo só tem {fmt_duration(dur)}.", text_color=DANGER)
+                return
+            gif = (start, int(self.gif_len.get().split()[0]))
+        self.launch_download((self.current_url, mode, self.quality.get(), gif))
+
+    def launch_download(self, args):
         self.set_busy(True)
-        choice = self.quality.get()
-        self.p_bar.set(0)
-        self.p_label.configure(text="Preparando…", text_color=MUTED)
-        threading.Thread(target=self._download_worker, args=(self.current_url, audio, choice),
-                         daemon=True).start()
+        self.pause_requested = False
+        self.paused_args = None
+        resuming = self.dl_btn.cget("text") == "Continuar"
+        if not resuming:
+            self.p_bar.set(0)
+        self.p_label.configure(text="Continuando…" if resuming else "Preparando…", text_color=MUTED)
+        # Pausar só vale para vídeo/MP3 (o GIF baixa um trecho curto de uma vez)
+        if args[1] != "gif":
+            self.pause_btn.configure(state="normal", text="Pausar")
+            self.pause_btn.pack(side="right", padx=(0, 8), before=self.dl_btn)
+        self.dl_btn.configure(text="Baixar", fg_color=ACCENT, hover_color=ACCENT_HOVER,
+                              command=self.start_download)
+        threading.Thread(target=self._download_worker, args=args, daemon=True).start()
+
+    def pause_download(self):
+        self.pause_requested = True
+        self.pause_btn.configure(state="disabled", text="Pausando…")
+
+    def download_paused(self, args):
+        self.set_busy(False)
+        self.paused_args = args
+        self.pause_btn.pack_forget()
+        self.p_label.configure(text=self.p_label.cget("text").split("·")[0].replace("Baixando", "Pausado:")
+                               .strip(), text_color=MUTED)
+        self.dl_btn.configure(text="Continuar", fg_color=ACCENT, hover_color=ACCENT_HOVER,
+                              command=lambda: self.launch_download(self.paused_args))
+        # enquanto pausado, trocar o modo/qualidade descarta a pausa
+        self.mode.configure(state="normal")
 
     def _ffmpeg_progress(self, done, total):
         if total:
             self.ui(self._set_progress, done / total,
                     f"Baixando componentes (só na primeira vez)… {fmt_bytes(done)} de {fmt_bytes(total)}")
 
-    def _download_worker(self, url, audio, choice):
+    def _download_worker(self, url, mode, choice, gif=None):
+        args = (url, mode, choice, gif)
         try:
             ffmpeg = find_ffmpeg()
             if not ffmpeg:
                 ffmpeg = download_ffmpeg(self._ffmpeg_progress)
+            use_ffmpeg(ffmpeg)
 
             os.makedirs(self.out_folder, exist_ok=True)
-            if audio:
+            height = None
+            if mode == "audio":
                 kbps = choice.split()[0]
                 suffix = f" [{kbps}kbps]"
+            elif mode == "gif":
+                width = int(choice.split()[0])
+                start, length = gif
+                suffix = f" [GIF {start}s]"
             else:
                 height = choice.rstrip("p") if choice[:-1].isdigit() else None
                 suffix = f" [{choice}]" if height else ""
@@ -735,11 +860,20 @@ class Clipik(*_Base):
                 "fragment_retries": 10,
                 "continuedl": True,
             })
-            if audio:
+            if mode == "audio":
                 opts.update({
                     "format": "bestaudio/best",
                     "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3",
                                         "preferredquality": kbps}],
+                })
+            elif mode == "gif":
+                # baixa só o trecho escolhido e converte com paleta otimizada (cores bem melhores)
+                opts.update({
+                    "format": "bv*[height<=720]/b[height<=720]/bv*/b",
+                    "download_ranges": download_range_func(None, [(start, start + length)]),
+                    "postprocessors": [{"key": "FFmpegVideoConvertor", "preferedformat": "gif"}],
+                    "postprocessor_args": {"videoconvertor": ["-an", "-vf", gif_filter(width),
+                                                              "-loop", "0"]},
                 })
             else:
                 h = f"[height<={height}]" if height else ""
@@ -753,16 +887,22 @@ class Clipik(*_Base):
                 ydl.download([url])
             self.ui(self.download_done)
         except Exception as e:
+            if self.pause_requested:
+                self.ui(self.download_paused, args)
+                return
             msg = re.sub(r"^ERROR:\s*", "", str(e)).strip() or "Erro desconhecido"
             self.ui(self.download_failed, friendly_error(msg, BROWSERS.get(self.browser_name)))
 
     def _progress_hook(self, d):
+        if self.pause_requested and d["status"] == "downloading":
+            # interrompe o yt-dlp; o arquivo .part fica e o "Continuar" retoma de onde parou
+            raise PauseRequested()
         if d["status"] == "downloading":
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             done = d.get("downloaded_bytes") or 0
             frac = done / total if total else 0
             info = d.get("info_dict") or {}
-            what = "áudio" if info.get("vcodec") in (None, "none") else "vídeo"
+            what = "áudio" if info.get("vcodec") == "none" else "vídeo"
             if self.entry_count > 1 and info.get("playlist_index"):
                 what += f" {info['playlist_index']}/{self.entry_count}"
             text = f"Baixando {what}… {frac * 100:.0f}%"
@@ -778,9 +918,10 @@ class Clipik(*_Base):
     def _pp_hook(self, d):
         if d["status"] == "started":
             name = d.get("postprocessor")
-            text = "Juntando áudio e vídeo…" if name == "Merger" else "Convertendo para MP3…" \
-                if name == "ExtractAudio" else "Finalizando…"
+            text = {"Merger": "Juntando áudio e vídeo…", "ExtractAudio": "Convertendo para MP3…",
+                    "VideoConvertor": "Criando o GIF…"}.get(name, "Finalizando…")
             self.ui(self._set_progress, 1, text)
+            self.ui(self.pause_btn.pack_forget)   # na conversão não dá mais para pausar
         elif d["status"] == "finished":
             path = (d.get("info_dict") or {}).get("filepath")
             if path:
@@ -792,6 +933,7 @@ class Clipik(*_Base):
 
     def download_done(self):
         self.set_busy(False)
+        self.pause_btn.pack_forget()
         self.p_bar.configure(progress_color=SUCCESS)
         self.p_bar.set(1)
         self.p_label.configure(text="Download concluído!", text_color=SUCCESS)
@@ -800,6 +942,7 @@ class Clipik(*_Base):
 
     def download_failed(self, msg):
         self.set_busy(False)
+        self.pause_btn.pack_forget()
         self.p_bar.set(0)
         self.p_label.configure(text="O download falhou", text_color=DANGER)
         messagebox.showerror("Clipik", f"Não foi possível baixar:\n\n{msg[:600]}")

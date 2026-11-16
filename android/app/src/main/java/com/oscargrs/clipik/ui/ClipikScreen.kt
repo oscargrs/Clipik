@@ -40,10 +40,15 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -80,7 +85,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.oscargrs.clipik.ClipikViewModel
+import com.oscargrs.clipik.LoginActivity
 import com.oscargrs.clipik.MediaInfo
+import com.oscargrs.clipik.Mode
+import com.oscargrs.clipik.Site
 import com.oscargrs.clipik.Phase
 import com.oscargrs.clipik.Platform
 import com.oscargrs.clipik.R
@@ -105,7 +113,7 @@ fun ClipikScreen(vm: ClipikViewModel) {
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Header()
+            Header(s, vm)
             InputCard(s, vm)
             s.error?.let { ErrorCard(it, vm::dismissError) }
             AnimatedVisibility(visible = s.info != null) {
@@ -117,17 +125,79 @@ fun ClipikScreen(vm: ClipikViewModel) {
 }
 
 @Composable
-private fun Header() {
+private fun Header(s: UiState, vm: ClipikViewModel) {
+    var showAccounts by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(
             painterResource(R.drawable.logo), contentDescription = null,
             modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
         )
-        Column(Modifier.padding(start = 12.dp)) {
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Text("Clipik", color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text("YouTube, X, Twitch e Instagram", color = Muted, fontSize = 13.sp)
         }
+        IconButton(onClick = { showAccounts = true }) {
+            Box {
+                Icon(Icons.Rounded.AccountCircle, "Contas", tint = if (s.accounts.isEmpty()) Muted else Accent,
+                    modifier = Modifier.size(30.dp))
+                if (s.accounts.isNotEmpty()) Box(
+                    Modifier.size(10.dp).clip(CircleShape).background(Success).align(Alignment.BottomEnd)
+                )
+            }
+        }
     }
+    if (showAccounts) AccountsDialog(s, vm) { showAccounts = false }
+}
+
+@Composable
+private fun AccountsDialog(s: UiState, vm: ClipikViewModel, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val loginLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        vm.refreshAccounts()
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Surface,
+        title = { Text("Contas", color = TextMain, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Entre para baixar posts que só abrem com conta (comum no Instagram). " +
+                        "O login fica só neste celular.",
+                    color = Muted, fontSize = 13.sp,
+                )
+                Site.entries.forEach { site ->
+                    val logged = site in s.accounts
+                    Row(
+                        Modifier.fillMaxWidth().clip(Field).background(Surface2).padding(start = 14.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                            Text(site.label, color = TextMain, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (logged) Icon(Icons.Rounded.CheckCircle, null, tint = Success,
+                                    modifier = Modifier.size(14.dp).padding(end = 2.dp))
+                                Text(if (logged) "Conectado" else "Não conectado",
+                                    color = if (logged) Success else Muted, fontSize = 12.sp)
+                            }
+                        }
+                        TextButton(onClick = {
+                            if (logged) vm.logout(site)
+                            else loginLauncher.launch(
+                                Intent(context, LoginActivity::class.java).putExtra(LoginActivity.EXTRA_SITE, site.name)
+                            )
+                        }) { Text(if (logged) "Sair" else "Entrar", color = if (logged) Danger else Accent) }
+                    }
+                }
+                Text(
+                    "YouTube: o Google não permite login dentro de outros apps. Se o YouTube pedir " +
+                        "verificação, troque de rede (Wi-Fi ↔ dados móveis).",
+                    color = Muted, fontSize = 12.sp,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Fechar", color = Accent) } },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -237,7 +307,7 @@ private fun ErrorCard(msg: String, onClose: () -> Unit) {
 @Composable
 private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
     val context = LocalContext.current
-    val busy = s.phase == Phase.DOWNLOADING
+    val busy = s.phase == Phase.DOWNLOADING || s.phase == Phase.PAUSED
 
     // Android 13+: pede (uma vez) para mostrar o progresso na notificação.
     // Se a pessoa negar, o download funciona igual — só não aparece a notificação.
@@ -272,12 +342,12 @@ private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
 
             Spacer(Modifier.height(16.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(false to "Vídeo", true to "Áudio MP3").forEachIndexed { i, (audio, label) ->
+                listOf(Mode.VIDEO to "Vídeo", Mode.AUDIO to "MP3", Mode.GIF to "GIF").forEachIndexed { i, (mode, label) ->
                     SegmentedButton(
-                        selected = s.audio == audio,
-                        onClick = { vm.setAudio(audio) },
+                        selected = s.mode == mode,
+                        onClick = { vm.setMode(mode) },
                         enabled = !busy,
-                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                        shape = SegmentedButtonDefaults.itemShape(i, 3),
                         colors = SegmentedButtonDefaults.colors(
                             activeContainerColor = Accent, activeContentColor = Color.White,
                             inactiveContainerColor = Surface2, inactiveContentColor = TextMain,
@@ -287,20 +357,20 @@ private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
                 }
             }
             Spacer(Modifier.height(10.dp))
-            if (s.audio) {
-                Picker(
+            when (s.mode) {
+                Mode.AUDIO -> Picker(
                     label = "${s.kbps} kbps", enabled = !busy,
                     options = listOf(320, 192, 128).map { "$it kbps" to { vm.setKbps(it) } },
                 )
-            } else {
-                Picker(
+                Mode.VIDEO -> Picker(
                     label = s.height?.let { "${it}p" } ?: "Melhor disponível", enabled = !busy,
                     options = info.heights.map { h -> "${h}p" to { vm.setHeight(h) } }
                         .ifEmpty { listOf("Melhor disponível" to { vm.setHeight(null) }) },
                 )
+                Mode.GIF -> GifOptions(s, vm, enabled = !busy)
             }
 
-            if (s.phase == Phase.DOWNLOADING || s.phase == Phase.DONE) {
+            if (s.phase == Phase.DOWNLOADING || s.phase == Phase.PAUSED || s.phase == Phase.DONE) {
                 Spacer(Modifier.height(16.dp))
                 LinearProgressIndicator(
                     progress = { s.progress },
@@ -314,11 +384,26 @@ private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
 
             Spacer(Modifier.height(16.dp))
             when (s.phase) {
-                Phase.DOWNLOADING -> OutlinedButton(
-                    onClick = vm::cancel, modifier = Modifier.fillMaxWidth().height(52.dp), shape = Field,
-                    border = BorderStroke(1.dp, Border),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextMain),
-                ) { Text("Cancelar") }
+                Phase.DOWNLOADING, Phase.PAUSED -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val paused = s.phase == Phase.PAUSED
+                    // GIF baixa um trecho curto de uma vez: não tem pausa
+                    if (s.mode != Mode.GIF || paused) Button(
+                        onClick = if (paused) vm::resume else vm::pause,
+                        modifier = Modifier.weight(1f).height(52.dp), shape = Field,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (paused) Accent else Surface2,
+                            contentColor = if (paused) Color.White else TextMain),
+                    ) {
+                        Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (paused) "Continuar" else "Pausar", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = vm::cancel, modifier = Modifier.weight(1f).height(52.dp), shape = Field,
+                        border = BorderStroke(1.dp, Border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextMain),
+                    ) { Text("Cancelar") }
+                }
 
                 Phase.DONE -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
@@ -341,6 +426,41 @@ private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
                 ) { Text("Baixar", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
             }
         }
+    }
+}
+
+@Composable
+private fun GifOptions(s: UiState, vm: ClipikViewModel, enabled: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = s.gifStart,
+                onValueChange = vm::setGifStart,
+                enabled = enabled,
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                shape = Field,
+                label = { Text("Início") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Bg, unfocusedContainerColor = Bg,
+                    focusedBorderColor = Accent, unfocusedBorderColor = Border,
+                    focusedTextColor = TextMain, unfocusedTextColor = TextMain,
+                    focusedLabelColor = Accent, unfocusedLabelColor = Muted,
+                ),
+            )
+            Box(Modifier.weight(1f).padding(top = 8.dp)) {
+                Picker(
+                    label = "${s.gifLength} s", enabled = enabled,
+                    options = ClipikViewModel.GIF_LENGTHS.map { "$it segundos" to { vm.setGifLength(it) } },
+                )
+            }
+        }
+        Picker(
+            label = "Largura ${s.gifWidth} px", enabled = enabled,
+            options = ClipikViewModel.GIF_WIDTHS.map { "$it px" to { vm.setGifWidth(it) } },
+        )
+        Text("O GIF pega só esse trecho do vídeo (sem som).", color = Muted, fontSize = 12.sp)
     }
 }
 
