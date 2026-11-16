@@ -7,6 +7,7 @@ from PIL import Image
 import requests
 from io import BytesIO
 import sys
+import shutil
 import webbrowser
 
 def resource_path(relative_path):
@@ -15,6 +16,19 @@ def resource_path(relative_path):
     except Exception:
         base_path = os.path.abspath(".")
     return os.path.join(base_path, relative_path)
+
+def base_ydl_opts():
+    """Opções comuns do yt-dlp. O YouTube exige um runtime JavaScript (deno ou node)
+    para resolver os desafios dos formatos; usamos o que estiver instalado."""
+    opts = {'quiet': True, 'no_warnings': True, 'nocheckcertificate': True}
+    runtimes = {}
+    if shutil.which("deno"):
+        runtimes["deno"] = {}
+    if shutil.which("node"):
+        runtimes["node"] = {}
+    if runtimes:
+        opts['js_runtimes'] = runtimes
+    return opts
 
 COLOR_BG = "#0f172a"
 COLOR_CARD = "#1e293b"
@@ -169,7 +183,7 @@ class ClipikPro(ctk.CTk):
 
     def fetch_info(self, url):
         try:
-            with yt_dlp.YoutubeDL({'quiet': True, 'nocheckcertificate': True}) as ydl:
+            with yt_dlp.YoutubeDL(base_ydl_opts()) as ydl:
                 info = ydl.extract_info(url, download=False)
                 formats = []
                 seen_res = set()
@@ -184,9 +198,10 @@ class ClipikPro(ctk.CTk):
                 img = Image.open(BytesIO(resp.content))
                 ctk_img = ctk.CTkImage(img, size=(280, 158))
                 self.after(0, lambda: self.display_video_info(info['title'], formats, ctk_img))
-        except:
+        except Exception as e:
+            err = str(e)
             self.after(0, self.stop_loading)
-            self.after(0, lambda: messagebox.showerror("Erro", "Link inválido ou erro de conexão."))
+            self.after(0, lambda: messagebox.showerror("Erro", f"Não foi possível analisar o vídeo.\n\n{err}"))
 
     def stop_loading(self):
         self.loading_bar.stop()
@@ -246,18 +261,16 @@ class ClipikPro(ctk.CTk):
         ffmpeg_dir = os.path.dirname(ffmpeg_exe)
         suffix = f" [{quality}p]" if mode == "video" else " [192kbps]"
 
-        ydl_opts = {
+        ydl_opts = base_ydl_opts()
+        ydl_opts.update({
             'outtmpl': f'{self.out_folder}/%(title)s{suffix}.%(ext)s',
             'progress_hooks': [self.progress_hook],
-            'nocheckcertificate': True,
             'ffmpeg_location': ffmpeg_dir if os.path.exists(ffmpeg_exe) else None,
             'overwrites': False,
             'retries': 10,
             'fragment_retries': 10,
             'continuedl': True,
-            'quiet': True,
-            'no_warnings': True
-        }
+        })
 
         if mode == "audio":
             ydl_opts.update({
@@ -276,7 +289,8 @@ class ClipikPro(ctk.CTk):
             self.is_first_download = False
             self.after(0, lambda: messagebox.showinfo("Sucesso", f"Download concluído!\nSalvo em: {self.out_folder}"))
         except Exception as e:
-            self.after(0, lambda: messagebox.showerror("Erro", f"Erro: {e}"))
+            err = str(e)
+            self.after(0, lambda: messagebox.showerror("Erro", f"Erro: {err}"))
         
         self.after(0, self.stop_loading)
         self.after(0, lambda: self.progress_label.configure(text="Download concluído!"))
