@@ -1,129 +1,92 @@
-# Clipik – YouTube Video Downloader
+<div align="center">
 
-O **Clipik** é uma aplicação desktop moderna e intuitiva para download de vídeos e áudios do YouTube.  
-Foi desenvolvida em **Python**, com foco em **velocidade**, **simplicidade** e, principalmente, **compatibilidade nativa com Windows**, garantindo que os ficheiros descarregados funcionem corretamente em qualquer reprodutor, sem erros de codec.
+<img src="clipik_logo.png" width="96" alt="Logo do Clipik">
 
+# Clipik
 
-## Funcionalidades Principais
+**Baixe vídeos e músicas do YouTube, X, Twitch e Instagram — é só arrastar o link.**
 
-- **Arrastar e soltar**  
-  Arraste um link (da barra de endereço, de uma página ou um atalho `.url`) para a janela e o vídeo é carregado na hora.
+[![Última versão](https://img.shields.io/github/v/release/oscargrs/Clipik?label=vers%C3%A3o&color=2d84ff)](https://github.com/oscargrs/Clipik/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/oscargrs/Clipik/total?color=2d84ff)](https://github.com/oscargrs/Clipik/releases)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0b0f17)
+![Python](https://img.shields.io/badge/Python-3.10%2B-0b0f17)
 
-- **Download de Vídeo**  
-  Escolha entre várias qualidades disponíveis (4K, 1080p, 720p, 480p, etc.).
+### [⬇ Baixar o Clipik para Windows](https://github.com/oscargrs/Clipik/releases/latest/download/Clipik.exe)
 
-- **Conversão para MP3**  
-  Extração de áudio em **128, 192 ou 320 kbps**.
+<sub>Um único arquivo de ~20 MB · não precisa instalar · <a href="#english">English below</a></sub>
 
-- **Compatibilidade Total**  
-  Gera **MP4** e **MP3**, garantindo reprodução no Windows Media Player, Smart TVs e dispositivos móveis.
+<br>
 
-- **Gestão de Downloads**  
-  Pasta de destino configurável (padrão: `Downloads\Clipik - Downloads`) e botão para mostrar o arquivo baixado.
+<img src="docs/tela-inicial.png" width="45%" alt="Tela inicial do Clipik">&nbsp;&nbsp;
+<img src="docs/baixando.png" width="45%" alt="Clipik baixando um vídeo">
 
-- **Feedback em Tempo Real**  
-  Progresso com velocidade e tempo restante durante o download e a conversão.
-
-- **Executável leve (~20 MB)**  
-  O FFmpeg não vai mais dentro do `.exe`: na primeira vez que for necessário, o Clipik baixa-o automaticamente para `%LOCALAPPDATA%\Clipik\ffmpeg` (ou usa um `ffmpeg.exe` que esteja ao lado do `Clipik.exe` ou no `PATH`).
-
-
-## Pré-requisitos
-
-Para executar o projeto a partir do código-fonte, é necessário:
-
-- **Python 3.10 ou superior**
-- **Node.js** ou **Deno** (recomendado) – o yt-dlp usa um runtime JavaScript para obter todos os formatos do YouTube.
-
-### Ambiente virtual e bibliotecas
-
-```bash
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python app.py
-```
-
-## Como Utilizar
-
-1. Arraste o link do vídeo para a janela do **Clipik** (ou copie e clique em **Colar**).
-2. Escolha **Vídeo** ou **Áudio MP3** e a qualidade desejada.
-3. Clique em **Baixar**.
-4. No fim, clique em **Mostrar arquivo** para abrir a pasta com o ficheiro selecionado.
-
-
-## Compilação para Executável (.exe)
-
-O script `build.ps1` cria/atualiza o `.venv` (com o yt-dlp mais recente) e gera `dist\Clipik.exe`:
-
-```bash
-powershell -ExecutionPolicy Bypass -File .\build.ps1
-```
-
-> Quando o YouTube muda e os downloads param de funcionar, basta voltar a correr o `build.ps1`: ele atualiza o yt-dlp antes de compilar.
-
-## Estrutura do Repositório
-
-```text
-clipik
-├── app.py                     # Código principal da aplicação
-├── app.spec                   # Configuração do PyInstaller (build enxuto)
-├── build.ps1                  # Script de build (venv + PyInstaller)
-├── requirements.txt           # Dependências
-├── clipik.png                 # Logótipo original
-├── clipik_logo.png            # Logótipo pequeno usado na interface
-├── clipik.ico                 # Ícone da aplicação
-└── dist
-    └── Clipik.exe             # Executável do programa
-```
-
-## Licença e Créditos
-
-Este projeto é **open-source** e foi desenvolvido por **oscargrs**.
-
-> **Nota:**  
-> Este software destina-se a fins educativos e de backup pessoal.  
-> Respeita sempre os termos de serviço das plataformas de conteúdo.
+</div>
 
 ---
 
-# Clipik – YouTube Video Downloader
+## ✨ Funcionalidades
 
-**Clipik** is a modern and intuitive desktop application for downloading YouTube videos and audio.  
-It was developed in **Python**, with a focus on **speed**, **simplicity**, and, above all, **native Windows compatibility**, ensuring that downloaded files work correctly on any media player, without codec errors.
+| | |
+|---|---|
+| 🖱️ **Arrastar e soltar** | Arraste o link do navegador (ou um atalho `.url`) para a janela e o vídeo carrega na hora. Também dá para colar com um clique. |
+| 🌐 **4 plataformas** | **YouTube**, **X/Twitter** (posts com vídeo), **Twitch** (clipes e VODs) e **Instagram** (reels e posts, inclusive carrosséis com vários vídeos). |
+| 🎬 **Vídeo em MP4** | Escolha a qualidade — de 144p a 4K, conforme o que o vídeo oferece. Arquivos que tocam em qualquer lugar: Windows, TV, celular. |
+| 🎵 **Música em MP3** | Extraia só o áudio em 128, 192 ou 320 kbps. |
+| 🔐 **Login pelo navegador** | Para posts que exigem conta (comum no Instagram), o Clipik usa o login que você já tem no navegador. |
+| 📊 **Progresso em tempo real** | Porcentagem, velocidade e tempo restante; no fim, **Mostrar arquivo** abre a pasta com o arquivo selecionado. |
+| 📁 **Pasta à sua escolha** | Por padrão salva em `Downloads\Clipik - Downloads`; mude quando quiser. |
+| 🪶 **Leve** | ~20 MB. O FFmpeg (usado para juntar áudio e vídeo e gerar MP3) é baixado automaticamente só na primeira vez que for necessário. |
 
+## 🚀 Como usar
 
-## Main Features
+1. [Baixe o `Clipik.exe`](https://github.com/oscargrs/Clipik/releases/latest/download/Clipik.exe) e abra.
+2. **Arraste** o link do vídeo para a janela — ou copie o link e clique em **Colar**.
+3. Escolha **Vídeo** ou **Áudio MP3** e a qualidade.
+4. Clique em **Baixar**. Quando terminar, clique em **Mostrar arquivo**.
 
-- **Drag and drop**  
-  Drag a link (from the address bar, a web page or a `.url` shortcut) onto the window and the video loads instantly.
+> **Primeiro download:** o Clipik baixa uma vez os componentes de conversão (FFmpeg, ~87 MB) para `%LOCALAPPDATA%\Clipik`. Os próximos downloads começam na hora.
 
-- **Video Download**  
-  Choose from multiple available qualities (4K, 1080p, 720p, 480p, etc.).
+### 🔐 Posts que pedem login
 
-- **MP3 Conversion**  
-  Audio extraction at **128, 192 or 320 kbps**.
+Alguns posts do **Instagram** (e alguns do **X**) só abrem para quem está logado. Nesse caso:
 
-- **Full Compatibility**  
-  Produces **MP4** and **MP3**, ensuring playback on Windows Media Player, Smart TVs, and mobile devices.
+1. Faça login no site pelo seu navegador.
+2. No rodapé do Clipik, em **Login**, escolha esse navegador.
+3. Busque o link de novo.
 
-- **Download Management**  
-  Configurable destination folder (default: `Downloads\Clipik - Downloads`) and a button to show the downloaded file.
+O **Firefox** é o mais confiável. O **Chrome** bloqueia o acesso de outros programas ao login — se der erro, use o Firefox ou feche o navegador antes de tentar. Os cookies são lidos no seu computador e usados apenas nas requisições ao próprio site do vídeo; o Clipik não os guarda nem envia para nenhum outro lugar.
 
-- **Real-Time Feedback**  
-  Progress with speed and time remaining during download and conversion.
+## ❓ Problemas comuns
 
-- **Lightweight executable (~20 MB)**  
-  FFmpeg is no longer bundled in the `.exe`: the first time it is needed, Clipik downloads it automatically to `%LOCALAPPDATA%\Clipik\ffmpeg` (or uses an `ffmpeg.exe` next to `Clipik.exe` or on the `PATH`).
+<details>
+<summary><b>O Windows mostrou "O Windows protegeu o computador"</b></summary>
 
+O executável não é assinado digitalmente, então o SmartScreen pode avisar na primeira vez. Clique em **Mais informações → Executar assim mesmo**.
+</details>
 
-## Prerequisites
+<details>
+<summary><b>Parou de baixar do YouTube / "Não foi possível abrir esse link"</b></summary>
 
-To run the project from the source code, the following is required:
+As plataformas mudam com frequência e o Clipik precisa acompanhar. Baixe a [versão mais recente](https://github.com/oscargrs/Clipik/releases/latest). Se ainda não tiver saído uma, quem compila pelo código-fonte resolve rodando o `build.ps1` (ele atualiza o yt-dlp).
+</details>
 
-- **Python 3.10 or higher**
-- **Node.js** or **Deno** (recommended) – yt-dlp uses a JavaScript runtime to get every YouTube format.
+<details>
+<summary><b>Faltam qualidades altas no YouTube</b></summary>
 
-### Virtual environment and libraries
+Instale o [Node.js](https://nodejs.org) ou o [Deno](https://deno.com). O Clipik usa automaticamente um deles para acessar todos os formatos do YouTube.
+</details>
+
+<details>
+<summary><b>"Essa transmissão está ao vivo"</b></summary>
+
+Lives não são baixadas enquanto acontecem. Quando a live da Twitch terminar, baixe o vídeo salvo (VOD) ou um clipe.
+</details>
+
+## 🛠️ Para desenvolvedores
+
+Feito em **Python** com [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) (interface), [yt-dlp](https://github.com/yt-dlp/yt-dlp) (downloads), [tkinterdnd2](https://github.com/Eliav2/tkinterdnd2) (arrastar e soltar) e [PyInstaller](https://pyinstaller.org) (executável).
+
+**Rodar pelo código-fonte**
 
 ```bash
 python -m venv .venv
@@ -131,43 +94,71 @@ python -m venv .venv
 .venv\Scripts\python app.py
 ```
 
-## How to Use
-
-1. Drag the video link onto the **Clipik** window (or copy it and click **Colar**).
-2. Pick **Vídeo** or **Áudio MP3** and the desired quality.
-3. Click **Baixar**.
-4. When it finishes, click **Mostrar arquivo** to open the folder with the file selected.
-
-
-## Compiling to Executable (.exe)
-
-The `build.ps1` script creates/updates `.venv` (with the latest yt-dlp) and produces `dist\Clipik.exe`:
+**Gerar o `Clipik.exe`** — cria/atualiza o `.venv` com o yt-dlp mais recente e compila para `dist\Clipik.exe`:
 
 ```bash
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-> When YouTube changes and downloads stop working, just run `build.ps1` again: it updates yt-dlp before building.
-
-## Repository Structure
+**Estrutura**
 
 ```text
-clipik
-├── app.py                     # Main application code
-├── app.spec                   # PyInstaller configuration (lean build)
-├── build.ps1                  # Build script (venv + PyInstaller)
-├── requirements.txt           # Dependencies
-├── clipik.png                 # Original logo
-├── clipik_logo.png            # Small logo used in the UI
-├── clipik.ico                 # Application icon
-└── dist
-    └── Clipik.exe             # Program executable
+├── app.py              # aplicativo (interface + downloads)
+├── app.spec            # configuração do PyInstaller (build enxuto, sem FFmpeg embutido)
+├── build.ps1           # script de build
+├── requirements.txt    # dependências
+├── clipik.ico          # ícone
+├── clipik_logo.png     # logo usado na interface
+├── docs/               # imagens do README
+└── dist/Clipik.exe     # executável
 ```
 
-## License and Credits
+## ⚖️ Aviso
 
-This project is **open-source** and was developed by **oscargrs**.
+O Clipik é um projeto **open-source** de [oscargrs](https://github.com/oscargrs), feito para fins educativos e backup pessoal. Baixe apenas conteúdo que você tem direito de baixar e respeite os termos de uso de cada plataforma.
 
-> **Note:**
-> This software is intended for educational purposes and personal backup.
-> Always respect the terms of service of content platforms.
+---
+
+<a id="english"></a>
+
+<details>
+<summary><h2>🇬🇧 English</h2></summary>
+
+**Clipik** downloads videos and music from **YouTube, X, Twitch and Instagram** — just drag the link in.
+
+**[⬇ Download Clipik for Windows](https://github.com/oscargrs/Clipik/releases/latest/download/Clipik.exe)** (single ~20 MB file, no install needed)
+
+### Features
+
+- **Drag and drop** links (or `.url` shortcuts) onto the window, or paste with one click.
+- **4 platforms:** YouTube, X/Twitter (video posts), Twitch (clips and VODs) and Instagram (reels and posts, including multi-video carousels).
+- **MP4 video** from 144p up to 4K, playable anywhere.
+- **MP3 audio** at 128, 192 or 320 kbps.
+- **Browser login** for posts that require an account (common on Instagram).
+- **Live progress** with speed and time remaining; **Mostrar arquivo** opens the folder with the file selected.
+- **Lightweight:** ~20 MB. FFmpeg is downloaded automatically (~87 MB, once) to `%LOCALAPPDATA%\Clipik` the first time it is needed.
+
+### How to use
+
+1. Download `Clipik.exe` and open it.
+2. Drag the video link onto the window, or copy it and click **Colar**.
+3. Pick **Vídeo** or **Áudio MP3** and the quality.
+4. Click **Baixar**; when done, click **Mostrar arquivo**.
+
+**Posts that require login:** sign in to the site in your browser, then pick that browser under **Login** in Clipik's footer. Firefox is the most reliable; Chrome blocks other programs from reading its login. Cookies are read on your computer and only used for requests to the video's own site; Clipik doesn't store them or send them anywhere else.
+
+**Troubleshooting:** if Windows SmartScreen warns you, click *More info → Run anyway* (the exe is not code-signed). If downloads stop working, grab the latest release — platforms change often. Installing [Node.js](https://nodejs.org) or [Deno](https://deno.com) unlocks every YouTube quality. Live streams can't be downloaded while live.
+
+### Developers
+
+```bash
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python app.py
+```
+
+Build `dist\Clipik.exe` (updates yt-dlp first): `powershell -ExecutionPolicy Bypass -File .\build.ps1`
+
+Built with Python, CustomTkinter, yt-dlp, tkinterdnd2 and PyInstaller. For educational purposes and personal backup only — respect each platform's terms of service.
+
+</details>

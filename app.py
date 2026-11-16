@@ -128,6 +128,50 @@ def base_ydl_opts():
 # ----------------------------------------------------------------------------
 
 URL_RE = re.compile(r"https?://[^\s<>\"'{}]+")
+SUPPORTED_RE = re.compile(r"(youtube\.com|youtu\.be|twitter\.com|x\.com|twitch\.tv|instagram\.com)/",
+                          re.I)
+
+# Plataformas destacadas na interface: (nome, cor do selo)
+PLATFORMS = {
+    "youtube": ("YouTube", "#ff4e45"),
+    "twitter": ("X", "#e7e9ea"),
+    "twitch": ("Twitch", "#a970ff"),
+    "instagram": ("Instagram", "#f0569a"),
+}
+
+# Navegadores de onde o yt-dlp pode ler o login (cookies)
+BROWSERS = {"Sem login": None, "Firefox": "firefox", "Edge": "edge", "Chrome": "chrome",
+            "Brave": "brave", "Opera": "opera"}
+
+
+def platform_of(info):
+    key = (info.get("extractor_key") or info.get("ie_key") or "").lower()
+    for k, v in PLATFORMS.items():
+        if key.startswith(k):
+            return v
+    return (info.get("extractor_key") or "Site", MUTED)
+
+
+def friendly_error(msg, browser):
+    """Traduz os erros mais comuns do yt-dlp para algo que o usuário entende."""
+    low = msg.lower()
+    if "cookie" in low and ("decrypt" in low or "could not copy" in low or "database" in low):
+        return ("Não consegui ler o login do navegador escolhido. Feche o navegador e tente de "
+                "novo, ou escolha o Firefox (o Chrome bloqueia esse acesso).")
+    if any(s in low for s in ("login required", "log in", "sign in", "rate-limit", "rate limit",
+                              "requested content is not available", "cookies")):
+        if browser:
+            return ("Esse conteúdo pede login. Confira se você está logado nesse site no "
+                    "navegador escolhido em \"Login\".")
+        return ("Esse conteúdo pede login. Em \"Login\", no rodapé, escolha o navegador em que "
+                "você está logado e tente de novo.")
+    if "audio codec" in low and "ffprobe" in low:
+        return "Esse vídeo não tem áudio para virar MP3."
+    if "no video could be found" in low:
+        return "Não há vídeo nesse post."
+    if "unsupported url" in low:
+        return "Esse site ou link não é suportado."
+    return msg
 
 
 def extract_url(text):
@@ -233,6 +277,10 @@ class Clipik(*_Base):
 
         self.cfg = load_config()
         self.out_folder = self.cfg.get("out_folder") or DEFAULT_OUT
+        self.browser_name = self.cfg.get("browser") if self.cfg.get("browser") in BROWSERS \
+            else "Sem login"
+        self.entry_count = 1
+        self.has_audio = True
         self.info = None
         self.busy = False
         self.last_file = None
@@ -282,7 +330,7 @@ class Clipik(*_Base):
         titles = ctk.CTkFrame(header, fg_color="transparent")
         titles.pack(side="left", padx=14)
         ctk.CTkLabel(titles, text="Clipik", font=self.f_title, text_color=TEXT).pack(anchor="w")
-        ctk.CTkLabel(titles, text="Baixe vídeos e músicas do YouTube em segundos",
+        ctk.CTkLabel(titles, text="Baixe vídeos e músicas do YouTube, X, Twitch e Instagram",
                      font=self.f_small, text_color=MUTED).pack(anchor="w")
 
         ctk.CTkButton(header, text="Abrir pasta", width=110, height=34, corner_radius=10,
@@ -298,17 +346,20 @@ class Clipik(*_Base):
                                       text_color=ACCENT, width=64, height=64,
                                       fg_color=ACCENT_SOFT, corner_radius=32)
         self.drop_icon.pack(pady=(26, 10))
-        hint = "Arraste um link do YouTube para cá" if self.dnd_ok else "Cole um link do YouTube"
+        hint = "Arraste um link para cá" if self.dnd_ok else "Cole um link abaixo"
         self.drop_title = ctk.CTkLabel(self.drop, text=hint, font=self.f_h2, text_color=TEXT)
         self.drop_title.pack()
-        self.drop_sub = ctk.CTkLabel(self.drop, text="ou cole o endereço abaixo",
-                                     font=self.f_small, text_color=MUTED)
-        self.drop_sub.pack(pady=(2, 16))
+
+        self.drop_sub = ctk.CTkFrame(self.drop, fg_color="transparent")
+        self.drop_sub.pack(pady=(8, 16))
+        for name, color in PLATFORMS.values():
+            ctk.CTkLabel(self.drop_sub, text=name, font=self.f_small, text_color=color,
+                         fg_color=SURFACE_2, corner_radius=8, height=24).pack(side="left", padx=3)
 
         row = ctk.CTkFrame(self.drop, fg_color="transparent")
         row.pack(fill="x", padx=22, pady=(0, 22))
 
-        self.url_entry = ctk.CTkEntry(row, placeholder_text="https://www.youtube.com/watch?v=...",
+        self.url_entry = ctk.CTkEntry(row, placeholder_text="Link do YouTube, X, Twitch ou Instagram",
                                       height=44, corner_radius=12, border_width=1,
                                       fg_color=BG, border_color=BORDER, text_color=TEXT,
                                       placeholder_text_color="#5b6578", font=self.f_body)
@@ -340,6 +391,10 @@ class Clipik(*_Base):
 
         meta = ctk.CTkFrame(top, fg_color="transparent")
         meta.pack(side="left", fill="both", expand=True, padx=(18, 0))
+
+        self.badge = ctk.CTkLabel(meta, text="", font=ctk.CTkFont(FONT, 11, "bold"),
+                                  fg_color=SURFACE_2, corner_radius=8, height=22)
+        self.badge.pack(anchor="w", pady=(0, 6))
 
         self.v_title = ctk.CTkLabel(meta, text="", font=ctk.CTkFont(FONT, 16, "bold"),
                                     text_color=TEXT, justify="left", anchor="w", wraplength=360)
@@ -395,6 +450,18 @@ class Clipik(*_Base):
                       font=self.f_small, fg_color="transparent", hover_color=SURFACE_2,
                       text_color=ACCENT, command=self.choose_folder).pack(side="left", padx=6)
 
+        ctk.CTkLabel(foot, text="Login", font=self.f_small, text_color=MUTED).pack(side="left",
+                                                                                  padx=(14, 6))
+        self.browser_menu = ctk.CTkOptionMenu(foot, values=list(BROWSERS), width=112, height=26,
+                                              corner_radius=8, font=self.f_small,
+                                              dropdown_font=self.f_small, fg_color=SURFACE_2,
+                                              button_color=SURFACE_2, button_hover_color=BORDER,
+                                              text_color=TEXT, dropdown_fg_color=SURFACE_2,
+                                              dropdown_hover_color=BORDER, dropdown_text_color=TEXT,
+                                              command=self.on_browser_change)
+        self.browser_menu.set(self.browser_name)
+        self.browser_menu.pack(side="left")
+
         gh = ctk.CTkLabel(foot, text="github.com/oscargrs", font=self.f_small,
                           text_color="#5b6578", cursor="hand2")
         gh.pack(side="right")
@@ -418,9 +485,22 @@ class Clipik(*_Base):
             self.loading.stop()
             self.loading.pack_forget()
 
+    def on_browser_change(self, value):
+        self.browser_name = value
+        self.cfg["browser"] = value
+        save_config(self.cfg)
+
+    def ydl_opts(self):
+        """Opções base + login do navegador escolhido (para Instagram/X que pedem conta)."""
+        opts = base_ydl_opts()
+        browser = BROWSERS.get(self.browser_name)
+        if browser:
+            opts["cookiesfrombrowser"] = (browser,)
+        return opts
+
     def update_folder_label(self):
         path = self.out_folder
-        short = path if len(path) <= 60 else "…" + path[-58:]
+        short = path if len(path) <= 44 else "…" + path[-42:]
         self.folder_label.configure(text=f"Salvando em  {short}")
 
     def set_busy(self, busy):
@@ -446,7 +526,7 @@ class Clipik(*_Base):
         if self.info:
             self.drop_title.configure(text="Arraste outro link ou cole abaixo")
         else:
-            self.drop_title.configure(text="Arraste um link do YouTube para cá")
+            self.drop_title.configure(text="Arraste um link para cá")
 
     def compact_drop_zone(self):
         """Com um vídeo carregado, a área de arrastar encolhe para dar espaço ao cartão."""
@@ -485,7 +565,7 @@ class Clipik(*_Base):
             url = extract_url(self.clipboard_get())
         except Exception:
             return
-        if url and re.search(r"(youtube\.com|youtu\.be)/", url) and url != self.current_url:
+        if url and SUPPORTED_RE.search(url) and url != self.current_url:
             self.url_entry.insert(0, url)
 
     def open_folder(self):
@@ -537,8 +617,18 @@ class Clipik(*_Base):
 
     def _fetch_worker(self, url):
         try:
-            with yt_dlp.YoutubeDL({**base_ydl_opts(), "noplaylist": True}) as ydl:
+            with yt_dlp.YoutubeDL({**self.ydl_opts(), "noplaylist": True}) as ydl:
                 info = ydl.extract_info(url, download=False)
+                count = 1
+                if info.get("_type") == "playlist":
+                    # post com vários vídeos (carrossel do Instagram, thread do X...)
+                    entries = [e for e in (info.get("entries") or []) if e]
+                    if not entries:
+                        raise RuntimeError("No video could be found in this post")
+                    count = len(entries)
+                    info = {**entries[0], "title": info.get("title") or entries[0].get("title")}
+                if info.get("is_live"):
+                    raise RuntimeError("LIVE")
                 thumb = None
                 if info.get("thumbnail"):
                     try:
@@ -546,28 +636,40 @@ class Clipik(*_Base):
                         thumb = rounded_image(Image.open(BytesIO(data)), (480, 270), 24)
                     except Exception:
                         pass
-            self.ui(self.show_info, info, thumb)
+            self.ui(self.show_info, info, thumb, count)
         except Exception as e:
             msg = re.sub(r"^ERROR:\s*", "", str(e)).strip() or "Erro desconhecido"
+            if msg == "LIVE":
+                msg = ("Essa transmissão está ao vivo. Quando ela terminar, baixe o vídeo salvo "
+                       "(VOD) ou um clipe.")
+            else:
+                msg = friendly_error(msg, BROWSERS.get(self.browser_name))
             self.ui(self.fetch_failed, msg)
 
     def fetch_failed(self, msg):
         self.set_busy(False)
-        self.set_status(f"Não foi possível abrir esse link: {msg[:160]}", DANGER)
+        self.set_status(f"Não foi possível abrir esse link: {msg[:220]}", DANGER)
 
-    def show_info(self, info, thumb):
+    def show_info(self, info, thumb, count=1):
         self.info = info
+        self.entry_count = count
         self.set_busy(False)
         self.set_status("")
 
-        heights = sorted({f["height"] for f in info.get("formats", [])
-                          if f.get("vcodec") not in (None, "none") and f.get("height")},
-                         reverse=True)
+        name, color = platform_of(info)
+        self.badge.configure(text=f"  {name}  ", text_color=color)
+
+        formats = info.get("formats") or []
+        heights = sorted({f["height"] for f in formats
+                          if f.get("vcodec") != "none" and f.get("height")}, reverse=True)
+        self.has_audio = not formats or any(f.get("acodec") != "none" for f in formats)
         self.video_qualities = [f"{h}p" for h in heights] or ["Melhor disponível"]
 
-        self.v_title.configure(text=info.get("title") or "Sem título")
+        title = (info.get("title") or "Sem título").replace("\n", " ")
+        self.v_title.configure(text=title if len(title) <= 120 else title[:118] + "…")
         parts = [info.get("uploader") or info.get("channel"),
-                 fmt_duration(info.get("duration")), fmt_views(info.get("view_count"))]
+                 fmt_duration(info.get("duration")), fmt_views(info.get("view_count")),
+                 f"{count} vídeos neste post (todos serão baixados)" if count > 1 else None]
         self.v_meta.configure(text="  •  ".join(p for p in parts if p))
 
         if thumb:
@@ -584,8 +686,11 @@ class Clipik(*_Base):
     def start_download(self):
         if not self.info or self.busy:
             return
-        self.set_busy(True)
         audio = self.mode.get() != "Vídeo"
+        if audio and not self.has_audio:
+            self.p_label.configure(text="Esse vídeo não tem áudio para virar MP3.", text_color=DANGER)
+            return
+        self.set_busy(True)
         choice = self.quality.get()
         self.p_bar.set(0)
         self.p_label.configure(text="Preparando…", text_color=MUTED)
@@ -611,9 +716,16 @@ class Clipik(*_Base):
                 height = choice.rstrip("p") if choice[:-1].isdigit() else None
                 suffix = f" [{choice}]" if height else ""
 
-            opts = base_ydl_opts()
+            # No YouTube o título basta; em X/Instagram/Twitch títulos se repetem
+            # ("Video by fulano"), então o id do post entra no nome.
+            if platform_of(self.info)[0] == "YouTube":
+                name = f"%(title).150B{suffix}.%(ext)s"
+            else:
+                name = f"%(title).100B [%(id)s]{suffix}.%(ext)s"
+
+            opts = self.ydl_opts()
             opts.update({
-                "outtmpl": os.path.join(self.out_folder, f"%(title)s{suffix}.%(ext)s"),
+                "outtmpl": os.path.join(self.out_folder, name),
                 "progress_hooks": [self._progress_hook],
                 "postprocessor_hooks": [self._pp_hook],
                 "ffmpeg_location": ffmpeg,
@@ -642,7 +754,7 @@ class Clipik(*_Base):
             self.ui(self.download_done)
         except Exception as e:
             msg = re.sub(r"^ERROR:\s*", "", str(e)).strip() or "Erro desconhecido"
-            self.ui(self.download_failed, msg)
+            self.ui(self.download_failed, friendly_error(msg, BROWSERS.get(self.browser_name)))
 
     def _progress_hook(self, d):
         if d["status"] == "downloading":
@@ -651,6 +763,8 @@ class Clipik(*_Base):
             frac = done / total if total else 0
             info = d.get("info_dict") or {}
             what = "áudio" if info.get("vcodec") in (None, "none") else "vídeo"
+            if self.entry_count > 1 and info.get("playlist_index"):
+                what += f" {info['playlist_index']}/{self.entry_count}"
             text = f"Baixando {what}… {frac * 100:.0f}%"
             if d.get("speed"):
                 text += f"  ·  {fmt_bytes(d['speed'])}/s"

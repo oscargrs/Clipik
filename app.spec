@@ -20,7 +20,7 @@ a = Analysis(
         # partes da biblioteca padrão que não são usadas
         'unittest', 'pydoc', 'doctest', 'test', 'lib2to3', 'idlelib', 'turtle',
         'turtledemo', 'tkinter.test', 'distutils', 'setuptools', 'pip',
-        'xmlrpc', 'multiprocessing', 'asyncio.test', 'sqlite3',
+        'xmlrpc', 'multiprocessing', 'asyncio.test',
         'PIL.ImageQt', 'PIL.ImageShow', 'PIL.ImageTk.test',
         # Pillow: o app só lê JPEG/PNG/WebP (miniaturas do YouTube)
         'PIL._avif', 'PIL.AvifImagePlugin', 'PIL._imagingft',
