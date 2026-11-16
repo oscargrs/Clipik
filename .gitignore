@@ -1,0 +1,6 @@
+.venv/
+venv_clipik/
+build/
+__pycache__/
+*.pyc
+Clipik - Downloads/

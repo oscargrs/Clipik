@@ -1,0 +1,5 @@
+yt-dlp
+customtkinter
+pillow
+tkinterdnd2
+pyinstaller

@@ -6,20 +6,26 @@ Foi desenvolvida em **Python**, com foco em **velocidade**, **simplicidade** e, 
 
 ## Funcionalidades Principais
 
+- **Arrastar e soltar**  
+  Arraste um link (da barra de endereço, de uma página ou um atalho `.url`) para a janela e o vídeo é carregado na hora.
+
 - **Download de Vídeo**  
-  Escolha entre várias qualidades disponíveis (1080p, 720p, 480p, etc.).
+  Escolha entre várias qualidades disponíveis (4K, 1080p, 720p, 480p, etc.).
 
 - **Conversão para MP3**  
-  Extração de áudio em alta qualidade (**192 kbps**).
+  Extração de áudio em **128, 192 ou 320 kbps**.
 
 - **Compatibilidade Total**  
-  Força os formatos **MP4 (AAC)** e **MP3**, garantindo reprodução no Windows Media Player, Smart TVs e dispositivos móveis.
+  Gera **MP4** e **MP3**, garantindo reprodução no Windows Media Player, Smart TVs e dispositivos móveis.
 
 - **Gestão de Downloads**  
-  Criação automática de uma pasta dedicada para organização dos ficheiros.
+  Pasta de destino configurável (padrão: `Downloads\Clipik - Downloads`) e botão para mostrar o arquivo baixado.
 
 - **Feedback em Tempo Real**  
-  Barra de progresso detalhada durante o download e a conversão.
+  Progresso com velocidade e tempo restante durante o download e a conversão.
+
+- **Executável leve (~20 MB)**  
+  O FFmpeg não vai mais dentro do `.exe`: na primeira vez que for necessário, o Clipik baixa-o automaticamente para `%LOCALAPPDATA%\Clipik\ffmpeg` (ou usa um `ffmpeg.exe` que esteja ao lado do `Clipik.exe` ou no `PATH`).
 
 
 ## Pré-requisitos
@@ -27,49 +33,47 @@ Foi desenvolvida em **Python**, com foco em **velocidade**, **simplicidade** e, 
 Para executar o projeto a partir do código-fonte, é necessário:
 
 - **Python 3.10 ou superior**
-- **FFmpeg**  
-  Essencial para fusão de vídeo e áudio.  
-  O executável `ffmpeg.exe` deve estar na pasta raiz do projeto.
+- **Node.js** ou **Deno** (recomendado) – o yt-dlp usa um runtime JavaScript para obter todos os formatos do YouTube.
 
-### Bibliotecas Necessárias
+### Ambiente virtual e bibliotecas
 
 ```bash
-pip install customtkinter yt-dlp pillow requests
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python app.py
 ```
 
 ## Como Utilizar
 
-1. Copia o link do vídeo do YouTube.
-2. Cola o link na barra de busca do **Clipik**.
-3. Clica em **BUSCAR** para carregar as informações e a miniatura.
-4. Seleciona a qualidade desejada.
-5. Clica em **BAIXAR VÍDEO** ou **BAIXAR MP3**.
+1. Arraste o link do vídeo para a janela do **Clipik** (ou copie e clique em **Colar**).
+2. Escolha **Vídeo** ou **Áudio MP3** e a qualidade desejada.
+3. Clique em **Baixar**.
+4. No fim, clique em **Mostrar arquivo** para abrir a pasta com o ficheiro selecionado.
 
 
 ## Compilação para Executável (.exe)
 
-Para gerar um ficheiro `.exe` único para distribuição, utiliza o **PyInstaller**:
+O script `build.ps1` cria/atualiza o `.venv` (com o yt-dlp mais recente) e gera `dist\Clipik.exe`:
 
 ```bash
-pyinstaller --noconfirm --onefile --windowed --icon "clipik.ico" --add-data "clipik.png;." --add-data "ffmpeg.exe;." --name "Clipik" main.py
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
+
+> Quando o YouTube muda e os downloads param de funcionar, basta voltar a correr o `build.ps1`: ele atualiza o yt-dlp antes de compilar.
 
 ## Estrutura do Repositório
 
 ```text
 clipik
 ├── app.py                     # Código principal da aplicação
-├── app.spec                   # Arquivo de configuração gerado pelo PyInstaller
-├── clipik.png                 # Imagem do logótipo
+├── app.spec                   # Configuração do PyInstaller (build enxuto)
+├── build.ps1                  # Script de build (venv + PyInstaller)
+├── requirements.txt           # Dependências
+├── clipik.png                 # Logótipo original
+├── clipik_logo.png            # Logótipo pequeno usado na interface
 ├── clipik.ico                 # Ícone da aplicação
-├── ffmpeg.exe                 # Ferramenta para processamento de áudio e vídeo
-├── ffprobe.exe                # Ferramenta para análise de arquivos de mídia
-├── dist                       # Pasta gerada pelo PyInstaller com os arquivos finais
-│   ├── Clipik.exe             # Executável do programa
-│   └── Clipik - Downloads/    # Pasta gerada automaticamente para os downloads
-└── build                      # Arquivos temporários do processo de build
-    ├── localpycs              # Cache de bytecode do Python
-    └── ...
+└── dist
+    └── Clipik.exe             # Executável do programa
 ```
 
 ## Licença e Créditos
@@ -90,20 +94,26 @@ It was developed in **Python**, with a focus on **speed**, **simplicity**, and, 
 
 ## Main Features
 
+- **Drag and drop**  
+  Drag a link (from the address bar, a web page or a `.url` shortcut) onto the window and the video loads instantly.
+
 - **Video Download**  
-  Choose from multiple available qualities (1080p, 720p, 480p, etc.).
+  Choose from multiple available qualities (4K, 1080p, 720p, 480p, etc.).
 
 - **MP3 Conversion**  
-  High-quality audio extraction (**192 kbps**).
+  Audio extraction at **128, 192 or 320 kbps**.
 
 - **Full Compatibility**  
-  Forces **MP4 (AAC)** and **MP3** formats, ensuring playback on Windows Media Player, Smart TVs, and mobile devices.
+  Produces **MP4** and **MP3**, ensuring playback on Windows Media Player, Smart TVs, and mobile devices.
 
 - **Download Management**  
-  Automatic creation of a dedicated folder for file organization.
+  Configurable destination folder (default: `Downloads\Clipik - Downloads`) and a button to show the downloaded file.
 
 - **Real-Time Feedback**  
-  Detailed progress bar during download and conversion.
+  Progress with speed and time remaining during download and conversion.
+
+- **Lightweight executable (~20 MB)**  
+  FFmpeg is no longer bundled in the `.exe`: the first time it is needed, Clipik downloads it automatically to `%LOCALAPPDATA%\Clipik\ffmpeg` (or uses an `ffmpeg.exe` next to `Clipik.exe` or on the `PATH`).
 
 
 ## Prerequisites
@@ -111,49 +121,47 @@ It was developed in **Python**, with a focus on **speed**, **simplicity**, and, 
 To run the project from the source code, the following is required:
 
 - **Python 3.10 or higher**
-- **FFmpeg**  
-  Essential for video and audio merging.  
-  The `ffmpeg.exe` executable must be in the project root folder.
+- **Node.js** or **Deno** (recommended) – yt-dlp uses a JavaScript runtime to get every YouTube format.
 
-### Required Libraries
+### Virtual environment and libraries
 
 ```bash
-pip install customtkinter yt-dlp pillow requests
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python app.py
 ```
 
 ## How to Use
 
-1. Copy the YouTube video link.
-2. Paste the link into the **Clipik** search bar.
-3. Click **BUSCAR** to load the information and thumbnail.
-4. Select the desired quality.
-5. Click **BAIXAR VÍDEO** or **BAIXAR MP3**.
+1. Drag the video link onto the **Clipik** window (or copy it and click **Colar**).
+2. Pick **Vídeo** or **Áudio MP3** and the desired quality.
+3. Click **Baixar**.
+4. When it finishes, click **Mostrar arquivo** to open the folder with the file selected.
 
 
 ## Compiling to Executable (.exe)
 
-To generate a single .exe file for distribution, use **PyInstaller**:
+The `build.ps1` script creates/updates `.venv` (with the latest yt-dlp) and produces `dist\Clipik.exe`:
 
 ```bash
-pyinstaller --noconfirm --onefile --windowed --icon "clipik.ico" --add-data "clipik.png;." --add-data "ffmpeg.exe;." --name "Clipik" main.py
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
+
+> When YouTube changes and downloads stop working, just run `build.ps1` again: it updates yt-dlp before building.
 
 ## Repository Structure
 
 ```text
 clipik
 ├── app.py                     # Main application code
-├── app.spec                   # Configuration file generated by PyInstaller
-├── clipik.png                 # Logo image
+├── app.spec                   # PyInstaller configuration (lean build)
+├── build.ps1                  # Build script (venv + PyInstaller)
+├── requirements.txt           # Dependencies
+├── clipik.png                 # Original logo
+├── clipik_logo.png            # Small logo used in the UI
 ├── clipik.ico                 # Application icon
-├── ffmpeg.exe                 # Tool for audio and video processing
-├── ffprobe.exe                # Tool for media file analysis
-├── dist                       # Folder generated by PyInstaller with the final files
-│   ├── Clipik.exe             # Program executable
-│   └── Clipik - Downloads/    # Folder automatically generated for downloads
-└── build                      # Temporary files from the build process
-    ├── localpycs              # Python bytecode cache
-    └── ...
+└── dist
+    └── Clipik.exe             # Program executable
 ```
 
 ## License and Credits
