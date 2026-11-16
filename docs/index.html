@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipik — baixe vídeos arrastando o link</title>
+<meta name="description" content="Clipik baixa vídeos, músicas e GIFs do YouTube, X, Twitch e Instagram. Grátis, open-source, para Windows e Android. É só arrastar o link.">
+<meta name="theme-color" content="#0b0f17">
+<meta property="og:title" content="Clipik — baixe vídeos arrastando o link">
+<meta property="og:description" content="Vídeo, MP3 e GIF do YouTube, X, Twitch e Instagram. Grátis, para Windows e Android.">
+<meta property="og:image" content="baixando.png">
+<link rel="icon" href="favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0f17; --bg2:#0e1420; --surface:#121826; --surface2:#1a2233; --border:#253045;
+  --text:#e8ecf3; --muted:#8a94a8; --accent:#2d84ff; --accent2:#7c5cff; --accent3:#22d3ee;
+  --soft:#16294a; --ok:#22c55e; --radius:20px;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--text);font-family:"Plus Jakarta Sans",system-ui,sans-serif;line-height:1.6;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+img{max-width:100%;display:block}
+a{color:inherit;text-decoration:none}
+::selection{background:var(--accent);color:#fff}
+.wrap{width:min(1160px,100% - 32px);margin-inline:auto}
+
+/* ---------- fundo ---------- */
+.bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.orb{position:absolute;border-radius:50%;filter:blur(90px);opacity:.55;will-change:transform}
+.orb.a{width:620px;height:620px;background:radial-gradient(circle,#2d84ff 0,transparent 65%);top:-220px;left:-160px;animation:float1 22s ease-in-out infinite}
+.orb.b{width:560px;height:560px;background:radial-gradient(circle,#7c5cff 0,transparent 65%);top:10%;right:-200px;animation:float2 26s ease-in-out infinite}
+.orb.c{width:520px;height:520px;background:radial-gradient(circle,#22d3ee 0,transparent 65%);bottom:-260px;left:30%;opacity:.25;animation:float1 30s ease-in-out infinite reverse}
+@keyframes float1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(120px,80px) scale(1.15)}}
+@keyframes float2{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-140px,120px) scale(.9)}}
+.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(ellipse 80% 60% at 50% 0%,#000 30%,transparent 75%)}
+.noise{position:absolute;inset:0;opacity:.06;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* ---------- navegação ---------- */
+nav{position:fixed;top:0;left:0;right:0;z-index:50;transition:background .3s,border-color .3s,backdrop-filter .3s;border-bottom:1px solid transparent}
+nav.scrolled{background:rgba(11,15,23,.72);backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);border-color:rgba(37,48,69,.7)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:68px;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.02em}
+.brand img{width:34px;height:34px;border-radius:9px}
+.navlinks{display:flex;gap:28px;font-size:14.5px;color:var(--muted);font-weight:500}
+.navlinks a{position:relative;transition:color .2s}
+.navlinks a:hover{color:var(--text)}
+.navlinks a::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:2px;border-radius:2px;background:var(--accent);transform:scaleX(0);transition:transform .3s var(--ease)}
+.navlinks a:hover::after{transform:scaleX(1)}
+
+/* ---------- botões ---------- */
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10px;height:52px;padding:0 24px;border-radius:14px;font-weight:700;font-size:15.5px;border:1px solid transparent;cursor:pointer;transition:transform .25s var(--ease),box-shadow .25s,background .25s,border-color .25s;overflow:hidden;white-space:nowrap;font-family:inherit}
+.btn svg{width:20px;height:20px;flex:none}
+.btn.primary{background:linear-gradient(135deg,#3b8dff,#2d6cff 55%,#5b5cff);color:#fff;box-shadow:0 10px 30px -8px rgba(45,132,255,.7),inset 0 1px 0 rgba(255,255,255,.25)}
+.btn.primary::before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);transform:translateX(-120%);animation:shine 3.8s ease-in-out infinite}
+@keyframes shine{0%,60%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.btn.primary:hover{transform:translateY(-2px);box-shadow:0 18px 40px -10px rgba(45,132,255,.85),inset 0 1px 0 rgba(255,255,255,.25)}
+.btn.ghost{background:rgba(26,34,51,.6);border-color:var(--border);color:var(--text);backdrop-filter:blur(8px)}
+.btn.ghost:hover{transform:translateY(-2px);border-color:#3a4a68;background:rgba(26,34,51,.9)}
+.btn.small{height:40px;padding:0 16px;font-size:14px;border-radius:11px}
+.btn .sub{display:block;font-size:11.5px;font-weight:500;opacity:.75;line-height:1.1}
+.btn .lbl{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2}
+
+/* ---------- hero ---------- */
+.hero{padding:140px 0 60px;position:relative}
+.hero .wrap{display:grid;grid-template-columns:1.02fr 1fr;gap:56px;align-items:center}
+.hero .wrap>*,.android>*,.bento>*,.stats>*,.shots>*{min-width:0}
+.pill{display:inline-flex;align-items:center;gap:10px;padding:6px 14px 6px 6px;border-radius:999px;background:rgba(26,34,51,.7);border:1px solid var(--border);font-size:13.5px;color:var(--muted);font-weight:500;transition:border-color .3s}
+.pill:hover{border-color:#3a4a68}
+.pill b{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
+h1{font-size:clamp(40px,6.2vw,72px);line-height:1.02;letter-spacing:-.045em;font-weight:800;margin:22px 0 22px}
+.grad{background:linear-gradient(90deg,#5aa2ff,#9b7bff,#3fd5f0,#5aa2ff);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:gradmove 8s linear infinite}
+@keyframes gradmove{to{background-position:300% 0}}
+.lead{font-size:clamp(17px,1.6vw,19.5px);color:var(--muted);max-width:540px}
+.lead strong{color:var(--text);font-weight:600}
+.ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:22px;font-size:13.5px;color:var(--muted)}
+.meta span{display:inline-flex;align-items:center;gap:7px}
+.meta span::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
+
+/* palavra que troca */
+.swap{display:inline-grid;vertical-align:bottom;justify-items:start;transition:width .6s var(--ease)}
+.swap span{grid-area:1/1;white-space:nowrap;opacity:0;transform:translateY(40%);filter:blur(6px);transition:all .6s var(--ease)}
+.swap span.on{opacity:1;transform:none;filter:none}
+.swap span.out{opacity:0;transform:translateY(-40%);filter:blur(6px)}
+
+/* ---------- demo (janela do app) ---------- */
+.stage{position:relative;perspective:1400px}
+.window{position:relative;background:linear-gradient(180deg,#0f1521,#0b0f17);border:1px solid var(--border);border-radius:18px;box-shadow:0 40px 100px -30px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.03),0 0 120px -40px rgba(45,132,255,.55);transform-style:preserve-3d;transition:transform .5s var(--ease);overflow:hidden;font-size:13px}
+.titlebar{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 6px 0 14px;background:#0d121c;border-bottom:1px solid #1a2233;color:var(--muted);font-size:12px}
+.titlebar .t{display:flex;align-items:center;gap:8px}
+.titlebar img{width:16px;height:16px;border-radius:4px}
+.wctl{display:flex}
+.wctl i{width:38px;height:28px;display:grid;place-items:center;font-style:normal;opacity:.6}
+.wbody{padding:18px;display:flex;flex-direction:column;gap:14px}
+.whead{display:flex;align-items:center;gap:12px}
+.whead img{width:40px;height:40px;border-radius:10px}
+.whead .n{font-weight:800;font-size:17px;line-height:1.1}
+.whead .d{color:var(--muted);font-size:11.5px}
+.whead .sp{flex:1}
+.chipbtn{background:var(--surface2);border-radius:9px;padding:7px 12px;font-size:11.5px;font-weight:600}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;transition:border-color .3s,box-shadow .3s,background .3s}
+.drop{text-align:center}
+.drop .h{font-weight:700;font-size:13px;margin-bottom:10px;transition:color .3s}
+.drop.hot{border-color:var(--accent);border-style:dashed;background:#121c30;box-shadow:0 0 0 4px rgba(45,132,255,.15),inset 0 0 40px rgba(45,132,255,.12)}
+.drop.hot .h{color:#8fbcff}
+.inrow{display:flex;gap:8px}
+.inp{flex:1;min-width:0;height:38px;border-radius:10px;background:#0e1420;border:1px solid var(--border);display:flex;align-items:center;padding:0 12px;font-family:"JetBrains Mono",monospace;font-size:11.5px;color:#cfd8e6;overflow:hidden;white-space:nowrap;text-align:left}
+.inp .ph{color:#5b6579;font-family:"Plus Jakarta Sans",sans-serif}
+.caret{display:inline-block;width:1.5px;height:14px;background:var(--accent);margin-left:1px;animation:blink 1s steps(1) infinite;vertical-align:middle}
+@keyframes blink{50%{opacity:0}}
+.bsm{height:38px;padding:0 14px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:12px;background:var(--surface2)}
+.bsm.blue{background:var(--accent);color:#fff;min-width:74px;transition:transform .15s}
+.bsm.blue.press{transform:scale(.93)}
+.spin{width:14px;height:14px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:rot .7s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+
+.result{opacity:0;transform:translateY(14px) scale(.98);filter:blur(4px);transition:opacity .5s,transform .6s var(--ease),filter .5s}
+.result.show{opacity:1;transform:none;filter:none}
+.rtop{display:flex;gap:14px}
+.thumb{width:150px;flex:none;aspect-ratio:16/9;border-radius:10px;position:relative;overflow:hidden;display:grid;place-items:center;transition:background .4s}
+.thumb::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 50%,rgba(0,0,0,.45))}
+.thumb .play{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.92);display:grid;place-items:center;z-index:1;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.thumb .play::before{content:"";border-left:11px solid #111;border-top:7px solid transparent;border-bottom:7px solid transparent;margin-left:3px}
+.thumb .dur{position:absolute;right:6px;bottom:6px;z-index:1;font-size:10px;font-weight:700;background:rgba(0,0,0,.7);padding:1px 5px;border-radius:4px}
+.thumb .art{position:absolute;inset:0}
+.rinfo{min-width:0;flex:1}
+.plat{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--surface2);margin-bottom:6px}
+.rtitle{font-weight:700;font-size:13.5px;line-height:1.3;margin-bottom:4px}
+.rmeta{color:var(--muted);font-size:11px;margin-bottom:10px}
+.seg{display:inline-flex;background:var(--surface2);border-radius:9px;padding:3px;position:relative;font-size:11.5px;font-weight:600}
+.seg span{position:relative;z-index:1;padding:4px 10px;transition:color .3s;color:var(--muted)}
+.seg span.on{color:#fff}
+.seg .ind{position:absolute;top:3px;bottom:3px;border-radius:7px;background:var(--accent);transition:left .45s var(--ease),width .45s var(--ease)}
+.qual{display:inline-flex;align-items:center;gap:6px;margin-left:8px;background:var(--surface2);border-radius:9px;padding:4px 10px;font-size:11.5px;font-weight:600;color:#cfd8e6}
+.rbot{display:flex;align-items:flex-end;gap:14px;margin-top:14px}
+.prog{flex:1;min-width:0}
+.ptext{font-size:11px;color:var(--muted);margin-bottom:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .3s}
+.ptext.ok{color:var(--ok);font-weight:600}
+.bar{height:7px;border-radius:9px;background:#1d2638;overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:9px;background:linear-gradient(90deg,#2d84ff,#6a8bff,#3fd5f0);background-size:200% 100%;animation:barflow 1.6s linear infinite;box-shadow:0 0 14px rgba(45,132,255,.7)}
+.bar i.ok{background:var(--ok);box-shadow:0 0 14px rgba(34,197,94,.6)}
+@keyframes barflow{to{background-position:-200% 0}}
+.dl{height:42px;min-width:118px;border-radius:11px;background:var(--accent);color:#fff;font-weight:700;display:grid;place-items:center;font-size:13px;transition:background .3s,transform .15s}
+.dl.press{transform:scale(.93)}
+.dl.ok{background:var(--ok)}
+
+.cursor{position:absolute;left:0;top:0;z-index:20;pointer-events:none;transition:transform 1.1s cubic-bezier(.6,.05,.25,1),opacity .3s;opacity:0}
+.cursor svg{width:22px;height:22px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.5))}
+.linkchip{position:absolute;left:14px;top:22px;white-space:nowrap;background:rgba(45,132,255,.95);color:#fff;font-size:11.5px;font-weight:600;padding:6px 11px;border-radius:9px;box-shadow:0 10px 24px -6px rgba(45,132,255,.8);display:flex;align-items:center;gap:6px;transition:opacity .25s,transform .25s}
+.linkchip svg{width:13px;height:13px}
+.cursor.drop .linkchip{opacity:0;transform:scale(.6)}
+.cursor.hide-chip .linkchip{display:none}
+.floaty{position:absolute;z-index:3;padding:9px 13px;border-radius:12px;background:rgba(18,24,38,.85);border:1px solid var(--border);backdrop-filter:blur(10px);font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:8px;box-shadow:0 18px 40px -16px rgba(0,0,0,.8);animation:bob 6s ease-in-out infinite}
+.floaty .dot{width:8px;height:8px;border-radius:50%}
+.floaty.f1{top:-22px;right:6%;animation-delay:-1s}
+.floaty.f2{bottom:-20px;left:-22px;animation-delay:-3s}
+.floaty.f3{bottom:-20px;right:-14px;animation-delay:-4.5s}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+.hint{text-align:center;color:var(--muted);font-size:12.5px;margin-top:26px;opacity:.8}
+
+/* ---------- faixa de plataformas ---------- */
+.marquee{margin-top:60px;border-block:1px solid rgba(37,48,69,.6);background:rgba(14,20,32,.5);overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.mtrack{display:flex;gap:56px;width:max-content;padding:22px 0;animation:scroll 32s linear infinite}
+.marquee:hover .mtrack{animation-play-state:paused}
+@keyframes scroll{to{transform:translateX(-50%)}}
+.mitem{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:700;color:#c3cbd9;letter-spacing:-.01em}
+.mitem i{width:12px;height:12px;border-radius:4px;transform:rotate(45deg)}
+.mitem small{font-size:14px;color:var(--muted);font-weight:500}
+
+/* ---------- seções ---------- */
+section{padding:110px 0}
+.eyebrow{display:inline-block;font-family:"JetBrains Mono",monospace;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:#7fb0ff;margin-bottom:14px}
+h2{font-size:clamp(32px,4.4vw,52px);line-height:1.08;letter-spacing:-.035em;font-weight:800;max-width:760px}
+.sechead{margin-bottom:56px}
+.sechead p{color:var(--muted);font-size:18px;max-width:600px;margin-top:16px}
+.center{text-align:center}
+.center h2,.center p{margin-inline:auto}
+
+/* números */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:0}
+.stat{padding:26px 24px;border-radius:var(--radius);background:linear-gradient(180deg,rgba(26,34,51,.55),rgba(18,24,38,.35));border:1px solid rgba(37,48,69,.8)}
+.stat .v{font-size:clamp(34px,4vw,46px);font-weight:800;letter-spacing:-.04em;line-height:1;background:linear-gradient(180deg,#fff,#9fb0cc);-webkit-background-clip:text;background-clip:text;color:transparent}
+.stat .k{color:var(--muted);font-size:14px;margin-top:8px}
+
+/* bento */
+.bento{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+.feat{--mx:50%;--my:50%;position:relative;grid-column:span 2;padding:28px;border-radius:var(--radius);background:rgba(18,24,38,.7);border:1px solid rgba(37,48,69,.85);overflow:hidden;transition:transform .4s var(--ease),border-color .3s}
+.feat::before{content:"";position:absolute;inset:0;background:radial-gradient(420px circle at var(--mx) var(--my),rgba(45,132,255,.16),transparent 45%);opacity:0;transition:opacity .4s}
+.feat::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:radial-gradient(300px circle at var(--mx) var(--my),rgba(90,162,255,.7),transparent 50%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:0;transition:opacity .4s}
+.feat:hover{transform:translateY(-4px)}
+.feat:hover::before,.feat:hover::after{opacity:1}
+.feat.w3{grid-column:span 3}
+.feat.w4{grid-column:span 4}
+.ico{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(45,132,255,.22),rgba(124,92,255,.18));border:1px solid rgba(90,162,255,.25);margin-bottom:20px;position:relative;z-index:1}
+.ico svg{width:24px;height:24px;stroke:#8fbcff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.feat h3{font-size:19px;letter-spacing:-.02em;margin-bottom:8px;position:relative;z-index:1}
+.feat p{color:var(--muted);font-size:15px;position:relative;z-index:1}
+.feat .viz{position:relative;z-index:1;margin-top:22px}
+
+/* mini visual: qualidades */
+.qchips{display:flex;flex-wrap:wrap;gap:8px}
+.qchips span{padding:6px 12px;border-radius:9px;background:var(--surface2);border:1px solid var(--border);font-size:13px;font-weight:600;color:#c3cbd9;transition:all .3s}
+.feat:hover .qchips span{animation:pop .5s var(--ease) both}
+.qchips span:nth-child(2){animation-delay:.05s!important}.qchips span:nth-child(3){animation-delay:.1s!important}.qchips span:nth-child(4){animation-delay:.15s!important}.qchips span:nth-child(5){animation-delay:.2s!important}.qchips span:nth-child(6){animation-delay:.25s!important}
+.qchips span.hl{background:var(--accent);border-color:var(--accent);color:#fff}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
+/* mini visual: onda de áudio */
+.wave{display:flex;align-items:center;gap:4px;height:54px}
+.wave i{flex:1;max-width:7px;border-radius:4px;background:linear-gradient(180deg,#5aa2ff,#7c5cff);animation:wv 1.2s ease-in-out infinite;height:30%}
+@keyframes wv{0%,100%{height:20%}50%{height:100%}}
+/* mini visual: gif */
+.gifbox{display:flex;align-items:center;gap:12px}
+.film{display:flex;gap:4px;padding:6px;background:#0e1420;border-radius:8px;border:1px solid var(--border)}
+.film i{width:30px;height:22px;border-radius:4px;background:var(--surface2);animation:fr 1.4s steps(1) infinite}
+.film i:nth-child(2){animation-delay:.2s}.film i:nth-child(3){animation-delay:.4s}.film i:nth-child(4){animation-delay:.6s}.film i:nth-child(5){animation-delay:.8s}
+@keyframes fr{0%{background:linear-gradient(135deg,#ff7a59,#ffb347)}20%{background:var(--surface2)}}
+.gifbox b{font-family:"JetBrains Mono",monospace;font-size:12px;padding:4px 8px;border-radius:7px;background:rgba(124,92,255,.2);color:#b9a8ff}
+/* mini visual: pausa */
+.pausev{display:flex;align-items:center;gap:12px}
+.pausev .bar{flex:1;height:8px}
+.pausev .bar i{animation:pz 5s var(--ease) infinite,barflow 1.6s linear infinite}
+@keyframes pz{0%{width:5%}35%{width:48%}60%{width:48%}100%{width:100%}}
+.pbtn{width:36px;height:36px;border-radius:10px;background:var(--surface2);display:grid;place-items:center;flex:none;position:relative}
+.pbtn::before,.pbtn::after{content:"";position:absolute;transition:all .3s}
+.pbtn svg{width:16px;height:16px;fill:#cfd8e6}
+/* mini visual: arrastar */
+.dragv{position:relative;height:78px;border:1.5px dashed #33415c;border-radius:12px;display:grid;place-items:center;color:var(--muted);font-size:13px;overflow:hidden}
+.dragv .lc{position:absolute;left:8%;top:12px;background:var(--accent);color:#fff;font-size:12px;font-weight:600;padding:5px 10px;border-radius:8px;animation:dragit 4s var(--ease) infinite;box-shadow:0 8px 18px -6px rgba(45,132,255,.8)}
+@keyframes dragit{0%{transform:translate(-120%,-10px) rotate(-6deg);opacity:0}15%{opacity:1}55%{transform:translate(60%,14px) rotate(2deg);opacity:1}70%,100%{transform:translate(60%,14px) scale(.4);opacity:0}}
+.dragv::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--accent);opacity:0;animation:dz 4s infinite}
+@keyframes dz{45%,62%{opacity:1}0%,35%,75%,100%{opacity:0}}
+
+/* passos */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;position:relative}
+.steps .line{position:absolute;top:34px;left:16%;right:16%;height:2px;background:#1d2638;border-radius:2px;overflow:hidden}
+.steps .line i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width 1.6s var(--ease) .3s}
+.steps.in .line i{width:100%}
+.step{text-align:center;position:relative}
+.num{width:68px;height:68px;margin:0 auto 22px;border-radius:20px;display:grid;place-items:center;font-size:26px;font-weight:800;background:var(--surface);border:1px solid var(--border);position:relative;z-index:1;transition:all .5s var(--ease)}
+.steps.in .num{background:linear-gradient(135deg,#2d84ff,#7c5cff);border-color:transparent;box-shadow:0 14px 36px -10px rgba(45,132,255,.8)}
+.steps.in .step:nth-child(3) .num{transition-delay:.5s}
+.steps.in .step:nth-child(4) .num{transition-delay:1s}
+.step h3{font-size:20px;margin-bottom:8px;letter-spacing:-.02em}
+.step p{color:var(--muted);font-size:15px;max-width:290px;margin-inline:auto}
+kbd{font-family:"JetBrains Mono",monospace;font-size:12.5px;padding:2px 7px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);border-bottom-width:2px;color:var(--text)}
+
+/* android */
+.android{display:grid;grid-template-columns:1fr 1fr;gap:72px;align-items:center}
+.list{list-style:none;display:grid;gap:18px;margin-top:30px}
+.list li{display:flex;gap:14px;align-items:flex-start}
+.list li .ck{flex:none;width:28px;height:28px;border-radius:9px;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.35);display:grid;place-items:center;margin-top:1px}
+.list li .ck svg{width:15px;height:15px;stroke:var(--ok);stroke-width:2.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.list li b{display:block;font-size:16px}
+.list li span{color:var(--muted);font-size:14.5px}
+.phonewrap{position:relative;display:grid;place-items:center;padding:20px 0}
+.phonewrap::before{content:"";position:absolute;width:80%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(45,132,255,.35),transparent 65%);filter:blur(30px)}
+.phone{position:relative;width:290px;height:590px;border-radius:46px;background:#05070c;padding:11px;box-shadow:0 0 0 2px #1d2638,0 0 0 9px #0d121c,0 50px 100px -30px rgba(0,0,0,.9);animation:phonefloat 7s ease-in-out infinite}
+@keyframes phonefloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-16px) rotate(1deg)}}
+.screen{position:relative;height:100%;border-radius:36px;background:var(--bg);overflow:hidden;padding:42px 14px 14px;display:flex;flex-direction:column;gap:12px;font-size:11px}
+.screen .notch{position:absolute;top:12px;left:50%;width:84px;height:22px;transform:translateX(-50%);background:#000;border-radius:20px;z-index:5}
+.sbar{position:absolute;top:13px;left:26px;right:26px;display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;color:#cfd8e6}
+.ahead{display:flex;align-items:center;gap:8px}
+.ahead img{width:28px;height:28px;border-radius:8px}
+.ahead b{font-size:15px}
+.ahead .acc{margin-left:auto;width:28px;height:28px;border-radius:50%;background:var(--surface2);display:grid;place-items:center}
+.ahead .acc svg{width:15px;height:15px;stroke:#cfd8e6;fill:none;stroke-width:2}
+.acard{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:11px}
+.athumb{aspect-ratio:16/9;border-radius:11px;background:linear-gradient(135deg,#ff6a3d,#ff2f6d 50%,#7c3aed);position:relative;overflow:hidden;margin-bottom:10px;display:grid;place-items:center}
+.athumb::before{content:"";position:absolute;width:140%;height:60%;bottom:-25%;left:-20%;border-radius:50%;background:rgba(0,0,0,.25)}
+.athumb::after{content:"";position:absolute;width:40px;height:40px;border-radius:50%;top:16%;right:18%;background:#ffd36b;box-shadow:0 0 30px #ffd36b}
+.atitle{font-weight:700;font-size:12.5px;line-height:1.3}
+.ameta{color:var(--muted);font-size:10.5px;margin:3px 0 10px}
+.aseg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface2);border-radius:10px;padding:3px;position:relative;text-align:center;font-weight:700;font-size:11px}
+.aseg span{position:relative;z-index:1;padding:6px 0;color:var(--muted);animation:segtxt 9s infinite}
+.aseg .ind{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/3);border-radius:8px;background:var(--accent);animation:segmove 9s var(--ease) infinite}
+@keyframes segmove{0%,30%{transform:translateX(0)}36%,63%{transform:translateX(100%)}69%,96%{transform:translateX(200%)}100%{transform:translateX(0)}}
+.aseg span:nth-child(2){animation-name:seg1}.aseg span:nth-child(3){animation-name:seg2}.aseg span:nth-child(4){animation-name:seg3}
+@keyframes seg1{0%,32%,98%,100%{color:#fff}34%,96%{color:var(--muted)}}
+@keyframes seg2{0%,33%,66%,100%{color:var(--muted)}36%,63%{color:#fff}}
+@keyframes seg3{0%,66%,99%,100%{color:var(--muted)}69%,96%{color:#fff}}
+.aprog{margin-top:12px}
+.aprog .t{display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px;margin-bottom:6px}
+.aprog .bar{height:6px}
+.aprog .bar i{animation:aload 4.5s var(--ease) infinite,barflow 1.6s linear infinite}
+@keyframes aload{0%{width:0}80%,100%{width:100%}}
+.abtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.abtns span{height:36px;border-radius:11px;display:grid;place-items:center;font-weight:700;font-size:11.5px;background:var(--surface2)}
+.abtns span:first-child{background:var(--soft);color:#8fbcff}
+.recent{display:grid;gap:8px}
+.recent .rh{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;padding:2px 2px 0}
+.ri{display:flex;align-items:center;gap:9px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:7px}
+.ri i{width:40px;height:28px;border-radius:7px;flex:none}
+.ri div{min-width:0;flex:1}
+.ri b{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ri span{font-size:9.5px;color:var(--muted)}
+.ri em{font-style:normal;color:var(--ok);font-weight:800;font-size:12px;padding-right:4px}
+.notif{position:absolute;top:44px;left:10px;right:10px;z-index:6;background:rgba(26,34,51,.96);backdrop-filter:blur(10px);border:1px solid #2b3851;border-radius:16px;padding:10px 12px;box-shadow:0 18px 40px -10px rgba(0,0,0,.8);transform:translateY(-140%);animation:notif 9s var(--ease) infinite}
+@keyframes notif{0%,40%{transform:translateY(-140%)}48%,78%{transform:translateY(0)}86%,100%{transform:translateY(-140%)}}
+.notif .r1{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--muted);margin-bottom:4px}
+.notif .r1 img{width:14px;height:14px;border-radius:4px}
+.notif b{font-size:11.5px;display:block}
+.notif .bar{height:4px;margin:7px 0 8px}
+.notif .bar i{width:64%}
+.notif .acts{display:flex;gap:16px;font-size:10.5px;font-weight:700;color:#8fbcff}
+.share{position:absolute;bottom:14px;left:10px;right:10px;z-index:6;background:#1a2233;border:1px solid #2b3851;border-radius:18px;padding:12px;transform:translateY(130%);animation:share 9s var(--ease) infinite;box-shadow:0 -10px 40px -10px rgba(0,0,0,.8)}
+@keyframes share{0%,6%{transform:translateY(130%)}12%,24%{transform:translateY(0)}30%,100%{transform:translateY(130%)}}
+.share .st{font-size:10.5px;color:var(--muted);margin-bottom:10px;text-align:center}
+.share .apps{display:flex;justify-content:space-around}
+.share .apps div{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:9.5px;color:var(--muted)}
+.share .apps i{width:38px;height:38px;border-radius:12px;background:var(--surface2);display:block}
+.share .apps div.me i{background:#fff url(logo.png) center/80% no-repeat;box-shadow:0 0 0 2px var(--accent),0 0 20px rgba(45,132,255,.8);animation:tap 9s infinite}
+.share .apps div.me{color:var(--text);font-weight:700}
+@keyframes tap{0%,18%{transform:scale(1)}20%{transform:scale(.85)}22%,100%{transform:scale(1)}}
+
+/* telas reais */
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:28px;perspective:1600px}
+.shot{border-radius:16px;overflow:hidden;border:1px solid var(--border);box-shadow:0 40px 80px -30px rgba(0,0,0,.9);transition:transform .7s var(--ease),box-shadow .5s}
+.shot:first-child{transform:rotateY(10deg) rotateX(4deg)}
+.shot:last-child{transform:rotateY(-10deg) rotateX(4deg)}
+.shot img{width:100%;height:auto;aspect-ratio:780/660}
+.shot:hover{transform:none;box-shadow:0 40px 90px -30px rgba(45,132,255,.45)}
+.shotcap{text-align:center;color:var(--muted);font-size:14px;margin-top:14px}
+
+/* faq */
+.faq{max-width:800px;margin-inline:auto;display:grid;gap:12px}
+.faq details{border-radius:16px;background:rgba(18,24,38,.7);border:1px solid rgba(37,48,69,.85);transition:border-color .3s,background .3s;overflow:hidden}
+.faq details[open]{border-color:#34507f;background:rgba(22,41,74,.35)}
+.faq summary{list-style:none;cursor:pointer;padding:20px 24px;font-weight:700;font-size:16.5px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary .pm{width:28px;height:28px;flex:none;border-radius:9px;background:var(--surface2);position:relative;transition:transform .4s var(--ease),background .3s}
+.faq summary .pm::before,.faq summary .pm::after{content:"";position:absolute;left:50%;top:50%;width:12px;height:2px;border-radius:2px;background:var(--text);transform:translate(-50%,-50%)}
+.faq summary .pm::after{transform:translate(-50%,-50%) rotate(90deg);transition:transform .4s var(--ease)}
+.faq details[open] .pm{background:var(--accent);transform:rotate(180deg)}
+.faq details[open] .pm::after{transform:translate(-50%,-50%) rotate(0)}
+.faq .ans{padding:0 24px 22px;color:var(--muted);font-size:15.5px}
+.faq .ans a{color:#8fbcff;text-decoration:underline;text-underline-offset:3px}
+
+/* cta final */
+.final{position:relative;border-radius:32px;padding:80px 32px;text-align:center;overflow:hidden;background:linear-gradient(135deg,#132447,#1b1747 60%,#0f2c3a);border:1px solid rgba(90,162,255,.25)}
+.final::before{content:"";position:absolute;inset:-50%;background:conic-gradient(from 0deg,transparent,rgba(45,132,255,.35),transparent 30%,rgba(124,92,255,.3),transparent 60%);animation:rot 14s linear infinite}
+.final::after{content:"";position:absolute;inset:1px;border-radius:31px;background:linear-gradient(135deg,#0f1b33f2,#14112ef2 60%,#0c2029f2)}
+.final>*{position:relative;z-index:1}
+.final img{width:76px;height:76px;border-radius:20px;margin:0 auto 26px;box-shadow:0 20px 50px -10px rgba(45,132,255,.7);animation:bob 5s ease-in-out infinite}
+.final h2{margin-inline:auto}
+.final p{color:var(--muted);font-size:18px;margin:16px auto 34px;max-width:520px}
+.final .ctas{justify-content:center;margin-top:0}
+
+footer{padding:56px 0 48px;color:var(--muted);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:20px 40px;justify-content:space-between;align-items:center;border-top:1px solid rgba(37,48,69,.7);padding-top:32px}
+footer .links{display:flex;gap:22px}
+footer a:hover{color:var(--text)}
+footer small{display:block;max-width:520px;font-size:13px;margin-top:6px;opacity:.8}
+
+/* revelar ao rolar */
+.rv{opacity:0;transform:translateY(34px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
+.rv.in{opacity:1;transform:none}
+.rv.d1{transition-delay:.08s}.rv.d2{transition-delay:.16s}.rv.d3{transition-delay:.24s}.rv.d4{transition-delay:.32s}.rv.d5{transition-delay:.4s}
+.hero .rv{transform:translateY(20px)}
+
+/* barra de progresso de rolagem */
+.scrollbar{position:fixed;top:0;left:0;height:2px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,var(--accent),var(--accent2),var(--accent3));z-index:60}
+
+/* ---------- responsivo ---------- */
+@media (max-width:980px){
+  .hero .wrap,.android{grid-template-columns:1fr;gap:56px}
+  .hero{padding-top:120px}
+  .hero .copy{text-align:center}
+  .lead{margin-inline:auto}
+  .ctas,.meta{justify-content:center}
+  .stage{max-width:600px;margin-inline:auto;width:100%}
+  .bento{grid-template-columns:repeat(2,1fr)}
+  .feat,.feat.w3,.feat.w4{grid-column:span 1}
+  .feat.wide-m{grid-column:span 2}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .navlinks{display:none}
+  .android .txt{order:-1}
+}
+@media (max-width:640px){
+  section{padding:80px 0}
+  .bento{grid-template-columns:1fr}
+  .feat.wide-m{grid-column:span 1}
+  .steps{grid-template-columns:1fr;gap:40px}
+  .steps .line{display:none}
+  .shots{grid-template-columns:1fr}
+  .shot:first-child,.shot:last-child{transform:none}
+  .btn{width:100%}
+  nav .btn{width:auto}
+  .floaty{display:none}
+  .thumb{width:104px}
+  .rmeta,.qual,.whead .d,.chipbtn{display:none}
+  .wbody{padding:12px;gap:10px}
+  .rbot{flex-direction:column;align-items:stretch}
+  .dl{width:100%}
+  .final{padding:60px 20px}
+  .phone{transform:scale(.92)}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  .rv{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+<div class="scrollbar" id="sbar"></div>
+<div class="bg" aria-hidden="true"><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div><div class="grid"></div><div class="noise"></div></div>
+
+<nav id="nav">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="logo.png" alt="">Clipik</a>
+    <div class="navlinks">
+      <a href="#recursos">Recursos</a>
+      <a href="#como">Como funciona</a>
+      <a href="#android">Android</a>
+      <a href="#duvidas">Dúvidas</a>
+      <a href="https://github.com/oscargrs/Clipik">GitHub</a>
+    </div>
+    <a class="btn primary small" href="#download">Baixar grátis</a>
+  </div>
+</nav>
+
+<!-- ============ HERO ============ -->
+<header class="hero">
+  <div class="wrap">
+    <div class="copy">
+      <a class="pill rv" href="https://github.com/oscargrs/Clipik/releases/latest"><b>Novo</b> GIF, pausar e login no celular →</a>
+      <h1 class="rv d1">Baixe qualquer<br><span class="swap" id="swap"><span class="grad on">vídeo</span><span class="grad">música</span><span class="grad">GIF</span><span class="grad">clipe</span></span>. É só<br>arrastar o link.</h1>
+      <p class="lead rv d2">O Clipik salva vídeos, MP3 e GIFs do <strong>YouTube</strong>, <strong>X</strong>, <strong>Twitch</strong> e <strong>Instagram</strong> — no computador ou no celular, sem anúncios e sem cadastro.</p>
+      <div class="ctas rv d3" id="baixar">
+        <a class="btn primary" href="https://github.com/oscargrs/Clipik/releases/latest/download/Clipik.exe">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>
+          <span class="lbl">Baixar para Windows<span class="sub">Clipik.exe · ~20 MB</span></span>
+        </a>
+        <a class="btn ghost" href="https://github.com/oscargrs/Clipik/releases/latest/download/Clipik-android-arm64.apk">
+          <svg viewBox="0 0 24 24" fill="#3ddc84"><path d="M17.6 9.5 19.3 6.6a.5.5 0 0 0-.9-.5l-1.7 3a10.4 10.4 0 0 0-9.4 0l-1.7-3a.5.5 0 0 0-.9.5l1.7 2.9A9.8 9.8 0 0 0 1.5 17h21a9.8 9.8 0 0 0-4.9-7.5zM7 14.3a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>
+          <span class="lbl">Baixar para Android<span class="sub">APK · Android 10+</span></span>
+        </a>
+      </div>
+      <div class="meta rv d4"><span>Grátis e open-source</span><span>Não precisa instalar</span><span>Sem anúncios</span></div>
+    </div>
+
+    <div class="stage rv d2" id="stage">
+      <div class="floaty f1"><span class="dot" style="background:#ff4d4d"></span>YouTube · 4K</div>
+      <div class="floaty f2"><span class="dot" style="background:#a970ff"></span>Twitch · clipe salvo</div>
+      <div class="floaty f3"><span class="dot" style="background:#22c55e"></span>MP3 · 320 kbps</div>
+
+      <div class="window" id="win">
+        <div class="titlebar"><div class="t"><img src="logo.png" alt="">Clipik</div><div class="wctl"><i>—</i><i>▢</i><i>✕</i></div></div>
+        <div class="wbody">
+          <div class="whead"><img src="logo.png" alt=""><div><div class="n">Clipik</div><div class="d">Baixe vídeos e músicas do YouTube, X, Twitch e Instagram</div></div><div class="sp"></div><div class="chipbtn">Abrir pasta</div></div>
+          <div class="card drop" id="drop">
+            <div class="h" id="droph">Arraste um link aqui ou cole abaixo</div>
+            <div class="inrow"><div class="inp" id="inp"><span class="ph">https://…</span></div><div class="bsm">Colar</div><div class="bsm blue" id="fetch">Buscar</div></div>
+          </div>
+          <div class="result" id="result"><div>
+            <div class="card">
+              <div class="rtop">
+                <div class="thumb" id="thumb"><div class="art" id="art"></div><div class="play"></div><div class="dur" id="dur">10:35</div></div>
+                <div class="rinfo">
+                  <span class="plat" id="plat">YouTube</span>
+                  <div class="rtitle" id="rtitle">Big Buck Bunny 60fps 4K</div>
+                  <div class="rmeta" id="rmeta">Blender · 23,5 mi visualizações</div>
+                  <div><div class="seg" id="seg"><div class="ind" id="ind"></div><span>Vídeo</span><span>MP3</span><span>GIF</span></div><span class="qual" id="qual">1080p ▾</span></div>
+                </div>
+              </div>
+              <div class="rbot">
+                <div class="prog"><div class="ptext" id="ptext">Pronto para baixar</div><div class="bar"><i id="pbar"></i></div></div>
+                <div class="dl" id="dl">Baixar</div>
+              </div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+      <div class="cursor" id="cursor">
+        <svg viewBox="0 0 24 24"><path d="M4 2l16 9.5-7 1.6L9.6 20z" fill="#fff" stroke="#0b0f17" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        <div class="linkchip" id="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span id="chiptxt">youtube.com/watch…</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="marquee" aria-label="Plataformas suportadas">
+    <div class="mtrack" id="mtrack">
+      <div class="mitem"><i style="background:#ff3b3b"></i>YouTube <small>vídeos, Shorts, músicas</small></div>
+      <div class="mitem"><i style="background:#e8ecf3"></i>X / Twitter <small>posts com vídeo</small></div>
+      <div class="mitem"><i style="background:#a970ff"></i>Twitch <small>clipes e VODs</small></div>
+      <div class="mitem"><i style="background:linear-gradient(135deg,#feda75,#d62976,#4f5bd5)"></i>Instagram <small>reels e carrosséis</small></div>
+      <div class="mitem"><i style="background:#2d84ff"></i>MP4 até 4K</div>
+      <div class="mitem"><i style="background:#22c55e"></i>MP3 até 320 kbps</div>
+      <div class="mitem"><i style="background:#ff8a4c"></i>GIF animado</div>
+    </div>
+  </div>
+</header>
+
+<!-- ============ NÚMEROS ============ -->
+<section style="padding-top:70px;padding-bottom:0">
+  <div class="wrap stats">
+    <div class="stat rv"><div class="v"><span data-count="4">0</span></div><div class="k">plataformas suportadas</div></div>
+    <div class="stat rv d1"><div class="v"><span data-count="4">0</span>K</div><div class="k">qualidade máxima de vídeo</div></div>
+    <div class="stat rv d2"><div class="v"><span data-count="320">0</span></div><div class="k">kbps no MP3</div></div>
+    <div class="stat rv d3"><div class="v">~<span data-count="20">0</span> MB</div><div class="k">o app inteiro, sem instalar</div></div>
+  </div>
+</section>
+
+<!-- ============ RECURSOS ============ -->
+<section id="recursos">
+  <div class="wrap">
+    <div class="sechead">
+      <span class="eyebrow rv">Recursos</span>
+      <h2 class="rv d1">Tudo que você precisa.<br>Nada que atrapalhe.</h2>
+      <p class="rv d2">Uma janela, um link, um clique. O Clipik cuida da conversão, da qualidade e de onde salvar.</p>
+    </div>
+    <div class="bento">
+      <article class="feat w4 wide-m rv">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
+        <h3>Arraste e solte</h3>
+        <p>Puxe o link direto da barra do navegador — ou um atalho <code>.url</code> — para a janela. O vídeo carrega na hora.</p>
+        <div class="viz dragv"><span class="lc">🔗 youtu.be/aqz-KE…</span>Solte aqui</div>
+      </article>
+      <article class="feat rv d1">
+        <div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></div>
+        <h3>Vídeo em MP4</h3>
+        <p>De 144p a 4K. Toca em qualquer lugar.</p>
+        <div class="viz qchips"><span>360p</span><span>720p</span><span class="hl">1080p</span><span>1440p</span><span>4K</span></div>
+      </article>
+      <article class="feat rv">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+        <h3>Música em MP3</h3>
+        <p>Só o áudio, em 128, 192 ou 320 kbps.</p>
+        <div class="viz wave" id="wave"></div>
+      </article>
+      <article class="feat rv d1">
+        <div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5"/></svg></div>
+        <h3>GIF animado</h3>
+        <p>Escolha o início e a duração (3 a 30 s). Cores otimizadas.</p>
+        <div class="viz gifbox"><div class="film"><i></i><i></i><i></i><i></i><i></i></div><b>.gif</b></div>
+      </article>
+      <article class="feat rv d2">
+        <div class="ico"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></div>
+        <h3>Pausar e continuar</h3>
+        <p>Pare quando quiser e continue de onde parou.</p>
+        <div class="viz pausev"><div class="pbtn"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div><div class="bar"><i></i></div></div>
+      </article>
+      <article class="feat w3 rv">
+        <div class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+        <h3>Posts que pedem login</h3>
+        <p>No Windows, o Clipik usa o login que você já tem no navegador. No Android, entre no Instagram ou no X dentro do app. Tudo fica só no seu aparelho.</p>
+      </article>
+      <article class="feat w3 rv d1">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+        <h3>Leve e rápido</h3>
+        <p>~20 MB e nada para instalar. O conversor (FFmpeg) é baixado sozinho só quando for preciso, e o progresso mostra velocidade e tempo restante.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ COMO FUNCIONA ============ -->
+<section id="como">
+  <div class="wrap">
+    <div class="sechead center">
+      <span class="eyebrow rv">Como funciona</span>
+      <h2 class="rv d1">Três passos. Uns dez segundos.</h2>
+    </div>
+    <div class="steps rv" id="steps">
+      <div class="line"><i></i></div>
+      <div class="step"><div class="num">1</div><h3>Copie o link</h3><p>Do YouTube, X, Twitch ou Instagram — ou só arraste da barra do navegador.</p></div>
+      <div class="step"><div class="num">2</div><h3>Escolha o formato</h3><p><b>Vídeo</b>, <b>MP3</b> ou <b>GIF</b>, e a qualidade que quiser.</p></div>
+      <div class="step"><div class="num">3</div><h3>Clique em Baixar</h3><p>Quando terminar, <kbd>Mostrar arquivo</kbd> abre a pasta com ele selecionado.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ANDROID ============ -->
+<section id="android">
+  <div class="wrap android">
+    <div class="phonewrap rv">
+      <div class="phone">
+        <div class="screen">
+          <div class="notch"></div>
+          <div class="sbar"><span>9:41</span><span>▴ ▮</span></div>
+          <div class="notif">
+            <div class="r1"><img src="logo.png" alt="">Clipik · agora</div>
+            <b>Baixando… 64%</b>
+            <div class="bar"><i></i></div>
+            <div class="acts"><span>Pausar</span><span>Cancelar</span></div>
+          </div>
+          <div class="ahead"><img src="logo.png" alt=""><b>Clipik</b><span class="acc"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span></div>
+          <div class="acard">
+            <div class="athumb"></div>
+            <div class="atitle">Pôr do sol na praia em timelapse</div>
+            <div class="ameta">Instagram · 0:42</div>
+            <div class="aseg"><div class="ind"></div><span>Vídeo</span><span>MP3</span><span>GIF</span></div>
+            <div class="aprog"><div class="t"><span>Baixando…</span><span>4,1 MB/s</span></div><div class="bar"><i></i></div></div>
+            <div class="abtns"><span>Pausar</span><span>Cancelar</span></div>
+          </div>
+          <div class="recent">
+            <div class="rh">Baixados</div>
+            <div class="ri"><i style="background:linear-gradient(135deg,#7cc6ff,#4caf50)"></i><div><b>Big Buck Bunny 4K</b><span>Vídeo · 1080p · 412 MB</span></div><em>✓</em></div>
+            <div class="ri"><i style="background:linear-gradient(135deg,#feda75,#d62976)"></i><div><b>Lo-fi para estudar</b><span>MP3 · 320 kbps · 7 MB</span></div><em>✓</em></div>
+            <div class="ri"><i style="background:linear-gradient(135deg,#ff3df0,#3a1670)"></i><div><b>Jogada insana na ranked</b><span>GIF · 480 px · 6 MB</span></div><em>✓</em></div>
+          </div>
+          <div class="share">
+            <div class="st">Compartilhar com</div>
+            <div class="apps"><div><i></i>Mensagens</div><div class="me"><i></i>Clipik</div><div><i></i>E-mail</div><div><i></i>Copiar</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="txt">
+      <span class="eyebrow rv">Android</span>
+      <h2 class="rv d1">No celular também.<br><span class="grad">Tudo no aparelho.</span></h2>
+      <p class="rv d2" style="color:var(--muted);font-size:18px;margin-top:16px">Mesmo visual, mesmas plataformas — e nenhum servidor no meio. O download acontece no seu celular.</p>
+      <ul class="list">
+        <li class="rv d2"><span class="ck"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><b>Compartilhar → Clipik</b><span>No app do YouTube, X, Instagram ou Twitch, toque em Compartilhar e escolha o Clipik.</span></div></li>
+        <li class="rv d3"><span class="ck"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><b>Baixa em segundo plano</b><span>Pausar, Continuar e Cancelar direto na notificação.</span></div></li>
+        <li class="rv d4"><span class="ck"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><b>Vai direto para a Galeria</b><span>Vídeos em Movies, GIFs em Pictures e MP3 em Music.</span></div></li>
+        <li class="rv d5"><span class="ck"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><div><b>Se atualiza sozinho</b><span>O motor de download se atualiza todo dia, então continua funcionando quando os sites mudam.</span></div></li>
+      </ul>
+      <div class="ctas rv d5">
+        <a class="btn primary" href="https://github.com/oscargrs/Clipik/releases/latest/download/Clipik-android-arm64.apk">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v12m0 0-4-4m4 4 4-4" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>
+          <span class="lbl">Baixar APK<span class="sub">serve em quase todo celular</span></span>
+        </a>
+        <a class="btn ghost" href="https://github.com/oscargrs/Clipik/releases/latest">Outras versões</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TELAS ============ -->
+<section style="padding-top:40px">
+  <div class="wrap">
+    <div class="sechead center">
+      <span class="eyebrow rv">Por dentro</span>
+      <h2 class="rv d1">Bonito no escuro. Simples no claro.</h2>
+      <p class="rv d2">Interface escura, botões grandes e nenhuma configuração escondida.</p>
+    </div>
+    <div class="shots">
+      <div class="rv"><div class="shot"><img src="tela-inicial.png" alt="Tela inicial do Clipik para Windows" loading="lazy" width="780" height="660"></div><div class="shotcap">Tela inicial — arraste ou cole o link</div></div>
+      <div class="rv d2"><div class="shot"><img src="baixando.png" alt="Clipik baixando um vídeo em 1080p" loading="lazy" width="780" height="660"></div><div class="shotcap">Baixando com velocidade e tempo restante</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section id="duvidas">
+  <div class="wrap">
+    <div class="sechead center">
+      <span class="eyebrow rv">Dúvidas</span>
+      <h2 class="rv d1">Perguntas frequentes</h2>
+    </div>
+    <div class="faq">
+      <details class="rv"><summary>É grátis mesmo?<span class="pm"></span></summary><div class="ans">Sim. O Clipik é open-source, sem anúncios, sem cadastro e sem versão paga. O código está todo no <a href="https://github.com/oscargrs/Clipik">GitHub</a>.</div></details>
+      <details class="rv d1"><summary>O Windows mostrou "O Windows protegeu o computador"<span class="pm"></span></summary><div class="ans">O executável não é assinado digitalmente, então o SmartScreen avisa na primeira vez. Clique em <b>Mais informações → Executar assim mesmo</b>.</div></details>
+      <details class="rv d2"><summary>Qual APK eu baixo?<span class="pm"></span></summary><div class="ans"><b>Clipik-android-arm64.apk</b> serve para quase todos os celulares. Aparelhos antigos de 32 bits usam o <b>armeabi-v7a</b>. Na primeira vez, o Android pede para permitir a instalação de apps desconhecidos.</div></details>
+      <details class="rv d3"><summary>Parou de baixar de algum site. E agora?<span class="pm"></span></summary><div class="ans">As plataformas mudam com frequência. No Android, o Clipik se atualiza sozinho todo dia. No Windows, baixe a <a href="https://github.com/oscargrs/Clipik/releases/latest">versão mais recente</a>. Se o YouTube pedir verificação anti-robô, use <b>Login → Firefox</b> no Windows ou troque de rede no celular.</div></details>
+      <details class="rv d4"><summary>Dá para baixar lives?<span class="pm"></span></summary><div class="ans">Enquanto estão ao vivo, não. Quando a live da Twitch terminar, baixe o vídeo salvo (VOD) ou um clipe.</div></details>
+      <details class="rv d5"><summary>Meu login fica salvo em algum lugar?<span class="pm"></span></summary><div class="ans">Só no seu aparelho. Os cookies são usados apenas nas requisições ao próprio site do vídeo — o Clipik não guarda nem envia nada para nenhum outro lugar.</div></details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CTA ============ -->
+<section id="download" style="padding-top:20px;scroll-margin-top:40px">
+  <div class="wrap">
+    <div class="final rv">
+      <img src="logo.png" alt="">
+      <h2>Pronto para baixar?</h2>
+      <p>Grátis, leve e sem anúncios. Escolha a sua versão.</p>
+      <div class="ctas">
+        <a class="btn primary" href="https://github.com/oscargrs/Clipik/releases/latest/download/Clipik.exe"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>Windows</a>
+        <a class="btn ghost" href="https://github.com/oscargrs/Clipik/releases/latest/download/Clipik-android-arm64.apk"><svg viewBox="0 0 24 24" fill="#3ddc84"><path d="M17.6 9.5 19.3 6.6a.5.5 0 0 0-.9-.5l-1.7 3a10.4 10.4 0 0 0-9.4 0l-1.7-3a.5.5 0 0 0-.9.5l1.7 2.9A9.8 9.8 0 0 0 1.5 17h21a9.8 9.8 0 0 0-4.9-7.5zM7 14.3a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>Android</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="brand" href="#"><img src="logo.png" alt="">Clipik</a>
+      <small>Projeto open-source de <a href="https://github.com/oscargrs">oscargrs</a>, para fins educativos e backup pessoal. Baixe apenas conteúdo que você tem direito de baixar e respeite os termos de cada plataforma.</small>
+    </div>
+    <div class="links">
+      <a href="https://github.com/oscargrs/Clipik">Código-fonte</a>
+      <a href="https://github.com/oscargrs/Clipik/releases">Versões</a>
+      <a href="#duvidas">Dúvidas</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = s => document.querySelector(s);
+
+  /* nav + barra de rolagem */
+  const nav = $('#nav'), sbar = $('#sbar');
+  const onScroll = () => {
+    nav.classList.toggle('scrolled', scrollY > 10);
+    const h = document.documentElement.scrollHeight - innerHeight;
+    sbar.style.transform = `scaleX(${h > 0 ? scrollY / h : 0})`;
+  };
+  addEventListener('scroll', onScroll, {passive: true}); onScroll();
+
+  /* revelar ao rolar + contadores */
+  const count = el => {
+    const end = +el.dataset.count, t0 = performance.now(), dur = 1400;
+    const step = t => { const p = Math.min(1, (t - t0) / dur); el.textContent = Math.round(end * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(step); };
+    reduce ? el.textContent = end : requestAnimationFrame(step);
+  };
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    e.target.classList.add('in');
+    e.target.querySelectorAll('[data-count]').forEach(count);
+    io.unobserve(e.target);
+  }), {threshold: .15, rootMargin: '0px 0px -40px 0px'});
+  document.querySelectorAll('.rv, #steps').forEach(el => io.observe(el));
+  // o topo aparece logo de cara, sem esperar o observador
+  setTimeout(() => document.querySelectorAll('.hero .rv').forEach(el => el.classList.add('in')), 30);
+
+  /* palavra que troca no título */
+  const swap = $('#swap'), words = [...swap.children]; let wi = 0;
+  const fit = () => swap.style.width = words[wi].getBoundingClientRect().width + 'px';
+  document.fonts.ready.then(fit); addEventListener('resize', fit);
+  if (!reduce) setInterval(() => {
+    const cur = words[wi]; cur.classList.remove('on'); cur.classList.add('out');
+    setTimeout(() => cur.classList.remove('out'), 600);
+    wi = (wi + 1) % words.length; words[wi].classList.add('on'); fit();
+  }, 2400);
+
+  /* luz que segue o mouse nos cartões */
+  document.querySelectorAll('.feat').forEach(c => c.addEventListener('pointermove', e => {
+    const r = c.getBoundingClientRect();
+    c.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+    c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+  }));
+
+  /* onda de áudio */
+  const wave = $('#wave');
+  for (let i = 0; i < 26; i++) { const b = document.createElement('i'); b.style.animationDelay = (-(Math.sin(i * .7) + 1) * .6).toFixed(2) + 's'; b.style.animationDuration = (0.9 + (i % 5) * .12) + 's'; wave.appendChild(b); }
+
+  /* faixa infinita: duplica o conteúdo */
+  const mt = $('#mtrack'); mt.innerHTML += mt.innerHTML;
+
+  /* inclinação 3D da janela */
+  const stage = $('#stage'), win = $('#win');
+  if (!reduce && matchMedia('(pointer:fine)').matches) {
+    stage.addEventListener('pointermove', e => {
+      const r = stage.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+      win.style.transform = `rotateY(${x * 8}deg) rotateX(${-y * 8}deg)`;
+    });
+    stage.addEventListener('pointerleave', () => win.style.transform = '');
+  }
+
+  /* ---------- demo animada ---------- */
+  const items = [
+    {plat:'YouTube', color:'#ff4d4d', url:'https://youtu.be/aqz-KE-bpKQ', chip:'youtube.com/watch…', title:'Big Buck Bunny 60fps 4K', meta:'Blender · 23,5 mi visualizações', dur:'10:35', mode:0, q:'1080p', size:'412 MB',
+     art:'radial-gradient(circle at 70% 30%,#ffe9a8 0 12%,transparent 13%),linear-gradient(180deg,#7cc6ff 0,#b8e6ff 50%,#4caf50 51%,#2e7d32)'},
+    {plat:'X', color:'#e8ecf3', url:'https://x.com/clipik/status/1849…', chip:'x.com/…/status…', title:'Gol no último minuto da final', meta:'@clipik · 1,2 mi visualizações', dur:'0:48', mode:0, q:'720p', size:'18 MB',
+     art:'linear-gradient(180deg,#0d3b1e,#1f7a3a 55%,#2e9a4a 56%,#1f7a3a),radial-gradient(circle at 50% 40%,#fff 0 4%,transparent 5%)'},
+    {plat:'Twitch', color:'#a970ff', url:'https://clips.twitch.tv/SneakyFast…', chip:'clips.twitch.tv/…', title:'Jogada insana na ranked', meta:'Clipe · 86 mil visualizações', dur:'0:30', mode:2, q:'480 px', size:'6,4 MB',
+     art:'radial-gradient(circle at 30% 60%,#ff3df0 0 10%,transparent 30%),radial-gradient(circle at 75% 35%,#38e1ff 0 8%,transparent 30%),linear-gradient(135deg,#1b0f3a,#3a1670)'},
+    {plat:'Instagram', color:'#ff6fae', url:'https://instagram.com/reel/C9xQ…', chip:'instagram.com/reel…', title:'Lo-fi para estudar (ao vivo no estúdio)', meta:'Reel · 340 mil curtidas', dur:'3:12', mode:1, q:'320 kbps', size:'7,3 MB',
+     art:'linear-gradient(135deg,#feda75,#fa7e1e 30%,#d62976 60%,#4f5bd5)'},
+  ];
+  const el = id => document.getElementById(id);
+  const cursor = el('cursor'), drop = el('drop'), inp = el('inp'), fetchB = el('fetch'), result = el('result'),
+        seg = el('seg'), ind = el('ind'), ptext = el('ptext'), pbar = el('pbar'), dl = el('dl');
+  const segSpans = [...seg.querySelectorAll('span')];
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let visible = false, running = false, idx = 0;
+
+  const setSeg = m => {
+    segSpans.forEach((s, i) => s.classList.toggle('on', i === m));
+    const s = segSpans[m]; ind.style.left = s.offsetLeft + 'px'; ind.style.width = s.offsetWidth + 'px';
+  };
+  const pos = (node, dx = 0, dy = 0) => {
+    const s = stage.getBoundingClientRect(), r = node.getBoundingClientRect();
+    return [r.left - s.left + r.width * .5 + dx, r.top - s.top + r.height * .5 + dy];
+  };
+  const moveTo = ([x, y]) => cursor.style.transform = `translate(${x}px,${y}px)`;
+  const waitVisible = async () => { while (!visible || document.hidden) await sleep(300); };
+
+  const reset = () => {
+    result.classList.remove('show'); drop.classList.remove('hot');
+    inp.innerHTML = '<span class="ph">https://…</span>';
+    pbar.style.width = '0'; pbar.classList.remove('ok');
+    ptext.textContent = 'Pronto para baixar'; ptext.classList.remove('ok');
+    dl.textContent = 'Baixar'; dl.classList.remove('ok'); fetchB.textContent = 'Buscar';
+  };
+
+  async function cycle() {
+    const it = items[idx++ % items.length];
+    reset(); await sleep(700);
+    // cursor entra com o link
+    el('chiptxt').textContent = it.chip;
+    cursor.classList.remove('drop', 'hide-chip'); cursor.style.transition = 'none';
+    const s = stage.getBoundingClientRect();
+    moveTo([-30, s.height * .78]); cursor.style.opacity = 0;
+    await sleep(50);
+    cursor.style.transition = ''; cursor.style.opacity = 1;
+    moveTo(pos(drop, -40, -10));
+    await sleep(700); drop.classList.add('hot');
+    el('droph').textContent = 'Solte para buscar o vídeo';
+    await sleep(600);
+    cursor.classList.add('drop'); drop.classList.remove('hot');
+    el('droph').textContent = 'Arraste outro link ou cole abaixo';
+    // digita a URL
+    inp.innerHTML = '<span id="typed"></span><span class="caret"></span>';
+    const typed = el('typed');
+    for (let i = 1; i <= it.url.length; i += 2) { typed.textContent = it.url.slice(0, i); await sleep(14); }
+    typed.textContent = it.url;
+    fetchB.innerHTML = '<span class="spin"></span>';
+    await sleep(900);
+    // resultado
+    fetchB.textContent = 'Buscar';
+    el('plat').textContent = it.plat; el('plat').style.color = it.color;
+    el('rtitle').textContent = it.title; el('rmeta').textContent = it.meta; el('dur').textContent = it.dur;
+    el('art').style.background = it.art;
+    setSeg(0); el('qual').textContent = (it.mode === 0 ? it.q : it.mode === 1 ? '192 kbps' : '480 px') + ' ▾';
+    result.classList.add('show');
+    cursor.classList.add('hide-chip');
+    await sleep(900);
+    // escolhe o formato
+    if (it.mode) {
+      moveTo(pos(segSpans[it.mode])); await sleep(1100);
+      setSeg(it.mode); el('qual').textContent = it.q + ' ▾'; await sleep(500);
+    }
+    // clica em baixar
+    moveTo(pos(dl)); await sleep(1100);
+    dl.classList.add('press'); await sleep(150); dl.classList.remove('press');
+    dl.textContent = 'Pausar';
+    const label = ['Baixando vídeo…', 'Extraindo MP3…', 'Gerando GIF…'][it.mode];
+    moveTo(pos(dl, 70, 60));
+    const t0 = performance.now(), total = 3400;
+    await new Promise(res => {
+      const tick = t => {
+        const p = Math.min(1, (t - t0) / total), e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        const pct = Math.round(e * 100), speed = (6 + Math.sin(t / 300) * 2.5 + 3).toFixed(1);
+        pbar.style.width = pct + '%';
+        ptext.textContent = `${label} ${pct}%  ·  ${speed} MB/s  ·  0:0${Math.max(0, Math.round((1 - e) * 7))} restantes`;
+        p < 1 ? requestAnimationFrame(tick) : res();
+      };
+      requestAnimationFrame(tick);
+    });
+    pbar.classList.add('ok'); ptext.classList.add('ok');
+    ptext.textContent = `✓ Concluído · ${it.size} salvos em Clipik - Downloads`;
+    dl.textContent = 'Mostrar arquivo'; dl.classList.add('ok');
+    cursor.style.opacity = 0;
+    await sleep(2600);
+  }
+
+  async function loop() {
+    if (running) return; running = true;
+    for (;;) { await waitVisible(); await cycle(); }
+  }
+
+  if (reduce) {
+    // estado final estático
+    const it = items[0];
+    inp.textContent = it.url; el('rtitle').textContent = it.title; el('art').style.background = it.art;
+    el('plat').style.color = it.color; result.classList.add('show'); setSeg(0);
+    pbar.style.width = '64%'; ptext.textContent = 'Baixando vídeo… 64% · 9.8 MB/s';
+  } else {
+    new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) loop(); }, {threshold: .25}).observe(stage);
+  }
+  addEventListener('resize', () => { const on = segSpans.findIndex(s => s.classList.contains('on')); if (on >= 0) setSeg(on); });
+})();
+</script>
+</body>
+</html>
