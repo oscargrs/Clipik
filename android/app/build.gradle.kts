@@ -19,8 +19,9 @@ android {
         applicationId = "com.oscargrs.clipik"
         minSdk = 29          // Android 10+ (salvar em Galeria/Música sem pedir permissão)
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1.0"
+        // Mesmo número das releases do GitHub (v2.3.0...), usado para saber se há atualização
+        versionCode = 3
+        versionName = "2.3.0"
     }
 
     // Um APK por arquitetura: cada um leva só o Python/ffmpeg do seu processador

@@ -93,6 +93,8 @@ import com.oscargrs.clipik.Phase
 import com.oscargrs.clipik.Platform
 import com.oscargrs.clipik.R
 import com.oscargrs.clipik.UiState
+import com.oscargrs.clipik.UpdateInfo
+import com.oscargrs.clipik.Updater
 
 private val Card = RoundedCornerShape(20.dp)
 private val Field = RoundedCornerShape(14.dp)
@@ -120,8 +122,76 @@ fun ClipikScreen(vm: ClipikViewModel) {
                 s.info?.let { ResultCard(s, it, vm) }
             }
             Spacer(Modifier.height(8.dp))
+            VersionFooter(s, vm)
         }
     }
+    if (s.update != null) UpdateDialog(s, s.update!!, vm)
+}
+
+@Composable
+private fun VersionFooter(s: UiState, vm: ClipikViewModel) {
+    val context = LocalContext.current
+    val version = remember { Updater.currentVersion(context) }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        TextButton(onClick = { vm.checkUpdate(manual = true) }) {
+            Text("Clipik v$version · Procurar atualizações", color = Muted, fontSize = 12.sp)
+        }
+        s.updateNote?.let { Text(it, color = Muted, fontSize = 12.sp) }
+    }
+}
+
+@Composable
+private fun UpdateDialog(s: UiState, info: UpdateInfo, vm: ClipikViewModel) {
+    val context = LocalContext.current
+    val downloading = s.updateProgress != null
+    val openPage = {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.page)))
+        vm.dismissUpdate()
+    }
+    AlertDialog(
+        onDismissRequest = { vm.dismissUpdate() },
+        containerColor = Surface,
+        title = {
+            Column {
+                Text("Nova versão disponível!", color = TextMain, fontWeight = FontWeight.Bold)
+                Text("Clipik ${info.version} · você tem a ${Updater.currentVersion(context)}",
+                    color = Muted, fontSize = 13.sp)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    info.notes.ifBlank { "Melhorias e correções." },
+                    color = TextMain, fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().height(200.dp).clip(Field).background(Surface2)
+                        .verticalScroll(rememberScrollState()).padding(12.dp),
+                )
+                if (downloading) {
+                    Text("Baixando a nova versão… ${((s.updateProgress ?: 0f) * 100).toInt()}%",
+                        color = Muted, fontSize = 12.sp)
+                    LinearProgressIndicator(
+                        progress = { s.updateProgress ?: 0f },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                        color = Accent, trackColor = Surface2,
+                    )
+                }
+                s.updateError?.let { Text(it, color = Danger, fontSize = 12.sp) }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (!vm.startUpdate()) openPage() },
+                enabled = !downloading,
+                colors = ButtonDefaults.buttonColors(containerColor = Accent),
+            ) { Text(if (s.updateError != null) "Tentar de novo" else "Atualizar", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            if (!downloading) Row {
+                TextButton(onClick = { vm.skipUpdate() }) { Text("Pular", color = Muted) }
+                TextButton(onClick = { vm.dismissUpdate() }) { Text("Depois", color = TextMain) }
+            }
+        },
+    )
 }
 
 @Composable

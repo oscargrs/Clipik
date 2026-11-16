@@ -27,14 +27,22 @@ data class UiState(
     val error: String? = null,
     val saved: List<Uri> = emptyList(),
     val accounts: Set<Site> = emptySet(),
+    val update: UpdateInfo? = null,
+    /** null = não está baixando a atualização */
+    val updateProgress: Float? = null,
+    val updateError: String? = null,
+    /** Resposta da busca manual por atualização ("Procurando…", "Você já tem a mais recente") */
+    val updateNote: String? = null,
 )
 
 class ClipikViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
+    private var checkingUpdate = false
 
     init {
         refreshAccounts()
+        checkUpdate(manual = false)
         viewModelScope.launch {
             runCatching { Engine.awaitReady() }
                 .onSuccess { _state.update { it.copy(engineReady = true) } }
@@ -151,6 +159,54 @@ class ClipikViewModel(app: Application) : AndroidViewModel(app) {
     fun cancel() = Downloads.cancel(getApplication())
 
     fun dismissError() = _state.update { it.copy(error = null) }
+
+    // ------------------------------------------------------------ atualizações
+
+    fun checkUpdate(manual: Boolean) {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        if (manual) _state.update { it.copy(updateNote = "Procurando atualizações…") }
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val result = runCatching { Updater.check(app) }
+            checkingUpdate = false
+            val info = result.getOrNull()
+            when {
+                info != null && (manual || Updater.skipped(app) != info.version) ->
+                    _state.update { it.copy(update = info, updateNote = null, updateError = null) }
+                !manual -> Unit
+                result.isFailure -> _state.update { it.copy(updateNote = "Não foi possível procurar atualizações agora.") }
+                else -> _state.update { it.copy(updateNote = "Você já tem a versão mais recente.") }
+            }
+        }
+    }
+
+    fun dismissUpdate() = _state.update { if (it.updateProgress != null) it else it.copy(update = null) }
+
+    fun skipUpdate() {
+        val info = _state.value.update ?: return
+        Updater.skip(getApplication(), info.version)
+        _state.update { it.copy(update = null) }
+    }
+
+    /** Baixa o APK e abre o instalador. Devolve false se não houver APK (a tela abre a página). */
+    fun startUpdate(): Boolean {
+        val info = _state.value.update ?: return false
+        if (info.apkUrl == null) return false
+        if (_state.value.updateProgress != null) return true
+        _state.update { it.copy(updateProgress = 0f, updateError = null) }
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            try {
+                val apk = Updater.download(app, info) { p -> _state.update { it.copy(updateProgress = p) } }
+                _state.update { it.copy(updateProgress = null, update = null) }
+                Updater.install(app, apk)
+            } catch (e: Exception) {
+                _state.update { it.copy(updateProgress = null, updateError = "O download da atualização falhou. Tente de novo.") }
+            }
+        }
+        return true
+    }
 
     companion object {
         val GIF_LENGTHS = listOf(3, 5, 10, 15, 30)

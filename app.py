@@ -139,6 +139,110 @@ def base_ydl_opts():
 
 
 # ----------------------------------------------------------------------------
+# Atualizações: compara com a última release do GitHub e troca o próprio exe
+# ----------------------------------------------------------------------------
+
+APP_VERSION = "2.3.0"
+REPO = "oscargrs/Clipik"
+RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
+# CLIPIK_UPDATE_URL permite testar com um JSON local no lugar da API do GitHub
+UPDATE_API = os.environ.get("CLIPIK_UPDATE_URL") or f"https://api.github.com/repos/{REPO}/releases/latest"
+
+
+def parse_version(text):
+    nums = [int(n) for n in re.findall(r"\d+", text or "")[:3]]
+    return tuple(nums + [0] * (3 - len(nums)))
+
+
+def fetch_latest_release():
+    req = urllib.request.Request(UPDATE_API, headers={"User-Agent": "Clipik",
+                                                      "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        data = json.load(resp)
+    exe = next((a for a in data.get("assets", []) if a.get("name", "").lower() == "clipik.exe"), None)
+    return {
+        "version": (data.get("tag_name") or "").lstrip("vV"),
+        "notes": data.get("body") or "",
+        "page": data.get("html_url") or RELEASES_PAGE,
+        "exe_url": exe and exe.get("browser_download_url"),
+        "exe_size": (exe and exe.get("size")) or 0,
+    }
+
+
+def plain_notes(markdown, max_lines=14):
+    """Notas da release em texto simples para mostrar na janela de atualização."""
+    lines = []
+    for line in markdown.splitlines():
+        line = line.strip()
+        if line.startswith("|") or (line and set(line) <= set("-|: ")):
+            continue  # tabelas e linhas separadoras
+        line = re.sub(r"^#+\s*", "", line)
+        line = re.sub(r"^>\s*", "", line)
+        line = re.sub(r"^[-*]\s+", "• ", line)
+        line = re.sub(r"\*\*|__|`", "", line)
+        line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
+        if line or (lines and lines[-1]):
+            lines.append(line)
+    text = "\n".join(lines).strip()
+    cut = text.splitlines()
+    return "\n".join(cut[:max_lines]) + ("\n…" if len(cut) > max_lines else "")
+
+
+def can_self_update():
+    """Só o Clipik.exe se substitui sozinho; rodando pelo código-fonte, abrimos a página."""
+    return getattr(sys, "frozen", False) and os.access(os.path.dirname(sys.executable), os.W_OK)
+
+
+def download_update(url, expected_size, on_progress):
+    new_path = sys.executable + ".new"
+    req = urllib.request.Request(url, headers={"User-Agent": "Clipik"})
+    with urllib.request.urlopen(req, timeout=30) as resp, open(new_path, "wb") as out:
+        total = int(resp.headers.get("Content-Length") or expected_size or 0)
+        done = 0
+        while True:
+            chunk = resp.read(1 << 16)
+            if not chunk:
+                break
+            out.write(chunk)
+            done += len(chunk)
+            on_progress(done, total)
+    with open(new_path, "rb") as f:
+        ok = f.read(2) == b"MZ"
+    size = os.path.getsize(new_path)
+    if not ok or size < 1_000_000 or (expected_size and size != expected_size):
+        os.remove(new_path)
+        raise RuntimeError("O arquivo baixado está incompleto. Tente de novo.")
+    return new_path
+
+
+def install_update(new_path):
+    """O Windows deixa renomear um exe em uso: o atual vira .old, o novo assume o lugar
+    e é aberto. O .old é apagado na próxima vez que o Clipik abrir."""
+    exe = sys.executable
+    old = exe + ".old"
+    if os.path.exists(old):
+        os.remove(old)
+    os.replace(exe, old)
+    try:
+        os.replace(new_path, exe)
+    except Exception:
+        os.replace(old, exe)
+        raise
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+    subprocess.Popen([exe], env=env, cwd=os.path.dirname(exe), close_fds=True,
+                     creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+
+
+def cleanup_old_update():
+    if getattr(sys, "frozen", False):
+        for suffix in (".old", ".new"):
+            try:
+                os.remove(sys.executable + suffix)
+            except OSError:
+                pass
+
+
+# ----------------------------------------------------------------------------
 # Utilidades
 # ----------------------------------------------------------------------------
 
@@ -355,6 +459,11 @@ class Clipik(*_Base):
         self.build_result_card()
         self.build_footer()
 
+        cleanup_old_update()
+        # Procura atualizações sozinho no exe (ou ao testar com CLIPIK_UPDATE_URL)
+        if getattr(sys, "frozen", False) or os.environ.get("CLIPIK_UPDATE_URL"):
+            self.after(1500, self.check_updates)
+
         if self.dnd_ok:
             self.drop_target_register(DND_TEXT, DND_FILES)
             self.dnd_bind("<<DropEnter>>", self.on_drag_enter)
@@ -531,6 +640,10 @@ class Clipik(*_Base):
                           text_color="#5b6578", cursor="hand2")
         gh.pack(side="right")
         gh.bind("<Button-1>", lambda e: webbrowser.open("https://github.com/oscargrs"))
+        self.version_label = ctk.CTkLabel(foot, text=f"v{APP_VERSION}", font=self.f_small,
+                                          text_color="#5b6578", cursor="hand2")
+        self.version_label.pack(side="right", padx=(0, 12))
+        self.version_label.bind("<Button-1>", lambda e: self.check_updates(manual=True))
         self.update_folder_label()
 
     # ------------------------------------------------------------ helpers UI
@@ -946,6 +1059,163 @@ class Clipik(*_Base):
         self.p_bar.set(0)
         self.p_label.configure(text="O download falhou", text_color=DANGER)
         messagebox.showerror("Clipik", f"Não foi possível baixar:\n\n{msg[:600]}")
+
+    # ------------------------------------------------------------ atualizações
+    def check_updates(self, manual=False):
+        if getattr(self, "_checking_update", False):
+            return
+        self._checking_update = True
+        if manual:
+            self.version_label.configure(text="Procurando…")
+
+        def worker():
+            try:
+                rel = fetch_latest_release()
+                err = None
+            except Exception as e:
+                rel, err = None, str(e)
+            self.ui(self._update_checked, rel, err, manual)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _update_checked(self, rel, err, manual):
+        self._checking_update = False
+        self.version_label.configure(text=f"v{APP_VERSION}")
+        if rel is None or not rel["version"]:
+            if manual:
+                messagebox.showwarning("Clipik", "Não foi possível procurar atualizações agora.\n"
+                                                 "Verifique a internet e tente de novo.")
+            return
+        newer = parse_version(rel["version"]) > parse_version(APP_VERSION)
+        if not newer:
+            if manual:
+                messagebox.showinfo("Clipik", f"Você já tem a versão mais recente (v{APP_VERSION}).")
+            return
+        if not manual and self.cfg.get("skip_version") == rel["version"]:
+            return
+        UpdateDialog(self, rel)
+
+    def skip_version(self, version):
+        self.cfg["skip_version"] = version
+        save_config(self.cfg)
+
+
+class UpdateDialog(ctk.CTkToplevel):
+    """Pergunta se o usuário quer atualizar e, se sim, baixa e troca o Clipik.exe."""
+
+    def __init__(self, app, rel):
+        super().__init__(app)
+        self.app, self.rel = app, rel
+        self.title("Atualização do Clipik")
+        self.configure(fg_color=BG)
+        self.resizable(False, False)
+        self.transient(app)
+        try:
+            self.after(250, lambda: self.iconbitmap(resource_path("clipik.ico")))
+        except Exception:
+            pass
+        self.after(10, lambda: style_title_bar(self, BG))
+
+        box = ctk.CTkFrame(self, fg_color="transparent")
+        box.pack(fill="both", expand=True, padx=26, pady=22)
+
+        ctk.CTkLabel(box, text="Nova versão disponível!", font=app.f_h2, text_color=TEXT,
+                     anchor="w").pack(fill="x")
+        ctk.CTkLabel(box, text=f"Clipik {rel['version']}  ·  você tem a {APP_VERSION}",
+                     font=app.f_small, text_color=MUTED, anchor="w").pack(fill="x", pady=(2, 12))
+
+        notes = plain_notes(rel["notes"]) or "Melhorias e correções."
+        tb = ctk.CTkTextbox(box, width=440, height=190, corner_radius=12, fg_color=SURFACE,
+                            border_width=1, border_color=BORDER, text_color=TEXT, font=app.f_body,
+                            wrap="word")
+        tb.insert("1.0", notes)
+        tb.configure(state="disabled")
+        tb.pack(fill="x")
+
+        self.status = ctk.CTkLabel(box, text="", font=app.f_small, text_color=MUTED, anchor="w")
+        self.bar = ctk.CTkProgressBar(box, height=8, corner_radius=4, progress_color=ACCENT,
+                                      fg_color=SURFACE_2)
+        self.bar.set(0)
+
+        self.btns = ctk.CTkFrame(box, fg_color="transparent")
+        self.btns.pack(fill="x", pady=(18, 0))
+        self.update_btn = ctk.CTkButton(self.btns, text="Atualizar agora", width=150, height=40,
+                                        corner_radius=10, font=app.f_btn, fg_color=ACCENT,
+                                        hover_color=ACCENT_HOVER, command=self.start)
+        self.update_btn.pack(side="right")
+        self.later_btn = ctk.CTkButton(self.btns, text="Depois", width=90, height=40,
+                                       corner_radius=10, font=app.f_btn, fg_color=SURFACE_2,
+                                       hover_color=BORDER, text_color=TEXT, command=self.destroy)
+        self.later_btn.pack(side="right", padx=(0, 8))
+        self.skip_btn = ctk.CTkButton(self.btns, text="Pular esta versão", width=120, height=40,
+                                      corner_radius=10, font=app.f_small, fg_color="transparent",
+                                      hover_color=SURFACE_2, text_color=MUTED, command=self.skip)
+        self.skip_btn.pack(side="left")
+
+        self.update_idletasks()
+        x = app.winfo_rootx() + (app.winfo_width() - self.winfo_reqwidth()) // 2
+        y = app.winfo_rooty() + (app.winfo_height() - self.winfo_reqheight()) // 3
+        self.geometry(f"+{max(0, x)}+{max(0, y)}")
+        self.after(50, self.focus_force)
+        self.grab_set()
+
+    def skip(self):
+        self.app.skip_version(self.rel["version"])
+        self.destroy()
+
+    def start(self):
+        if not (can_self_update() and self.rel["exe_url"]):
+            webbrowser.open(self.rel["page"])
+            self.destroy()
+            return
+        if self.app.busy:
+            messagebox.showinfo("Clipik", "Espere o download atual terminar para atualizar.",
+                                parent=self)
+            return
+        for b in (self.update_btn, self.later_btn, self.skip_btn):
+            b.configure(state="disabled")
+        self.protocol("WM_DELETE_WINDOW", lambda: None)
+        self.status.configure(text="Baixando a nova versão…")
+        self.status.pack(fill="x", pady=(14, 6), before=self.btns)
+        self.bar.pack(fill="x", before=self.btns)
+
+        def progress(done, total):
+            frac = done / total if total else 0
+            self.app.ui(self._progress, frac, done, total)
+
+        def worker():
+            try:
+                path = download_update(self.rel["exe_url"], self.rel["exe_size"], progress)
+                self.app.ui(self._install, path)
+            except Exception as e:
+                self.app.ui(self._failed, str(e))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _progress(self, frac, done, total):
+        self.bar.set(frac)
+        self.status.configure(text=f"Baixando a nova versão… {fmt_bytes(done)}"
+                                   + (f" de {fmt_bytes(total)}" if total else ""))
+
+    def _install(self, path):
+        self.status.configure(text="Instalando e reabrindo o Clipik…")
+        self.bar.set(1)
+        self.update_idletasks()
+        try:
+            install_update(path)
+        except Exception as e:
+            self._failed(f"Não foi possível substituir o Clipik.exe: {e}")
+            return
+        self.app.after(300, self.app.destroy)
+
+    def _failed(self, msg):
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
+        for b in (self.update_btn, self.later_btn, self.skip_btn):
+            b.configure(state="normal")
+        self.bar.pack_forget()
+        self.status.configure(text="A atualização falhou.", text_color=DANGER)
+        if messagebox.askyesno("Clipik", f"{msg[:300]}\n\nAbrir a página de download?", parent=self):
+            webbrowser.open(self.rel["page"])
 
 
 if __name__ == "__main__":

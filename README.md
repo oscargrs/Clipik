@@ -4,16 +4,19 @@
 
 # Clipik
 
-**Baixe vídeos e músicas do YouTube, X, Twitch e Instagram — é só arrastar o link.**
+**Baixe vídeos, músicas e GIFs do YouTube, X, Twitch e Instagram — é só arrastar o link.**
+
+Grátis, open-source e sem anúncios · Windows e Android
 
 [![Última versão](https://img.shields.io/github/v/release/oscargrs/Clipik?label=vers%C3%A3o&color=2d84ff)](https://github.com/oscargrs/Clipik/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/oscargrs/Clipik/total?color=2d84ff)](https://github.com/oscargrs/Clipik/releases)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0b0f17)
+![Android](https://img.shields.io/badge/Android-10%2B-0b0f17)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-0b0f17)
 
-### [⬇ Baixar o Clipik para Windows](https://github.com/oscargrs/Clipik/releases/latest/download/Clipik.exe)
+### [⬇ Windows](https://github.com/oscargrs/Clipik/releases/latest/download/Clipik.exe) &nbsp;·&nbsp; [⬇ Android](https://github.com/oscargrs/Clipik/releases/latest/download/Clipik-android-arm64.apk)
 
-<sub>Um único arquivo de ~20 MB · não precisa instalar · <a href="#english">English below</a></sub>
+<sub>Windows: um único arquivo de ~20 MB, não precisa instalar · Android: APK para Android 10 ou mais novo · <a href="#english">English below</a></sub>
 
 <br>
 
@@ -37,14 +40,17 @@
 | 🔐 **Login pelo navegador** | Para posts que exigem conta (comum no Instagram), o Clipik usa o login que você já tem no navegador. |
 | 📊 **Progresso em tempo real** | Porcentagem, velocidade e tempo restante; no fim, **Mostrar arquivo** abre a pasta com o arquivo selecionado. |
 | 📁 **Pasta à sua escolha** | Por padrão salva em `Downloads\Clipik - Downloads`; mude quando quiser. |
+| 🔄 **Atualização automática** | Quando sai uma versão nova, o Clipik avisa e se atualiza com um clique (ou clique na versão, no rodapé, para procurar). |
 | 🪶 **Leve** | ~20 MB. O FFmpeg (usado para juntar áudio e vídeo e gerar MP3) é baixado automaticamente só na primeira vez que for necessário. |
 
 ## 🚀 Como usar
 
 1. [Baixe o `Clipik.exe`](https://github.com/oscargrs/Clipik/releases/latest/download/Clipik.exe) e abra.
 2. **Arraste** o link do vídeo para a janela — ou copie o link e clique em **Colar**.
-3. Escolha **Vídeo** ou **Áudio MP3** e a qualidade.
-4. Clique em **Baixar**. Quando terminar, clique em **Mostrar arquivo**.
+3. Escolha **Vídeo**, **Áudio MP3** ou **GIF** e a qualidade.
+4. Clique em **Baixar** (dá para **Pausar** e continuar depois). Quando terminar, clique em **Mostrar arquivo**.
+
+> **Atualizações:** quando sai uma versão nova, o Clipik avisa ao abrir e se atualiza sozinho com um clique — ele baixa o exe novo, troca o antigo e reabre. Para procurar na hora, clique no número da versão no rodapé.
 
 > **Primeiro download:** o Clipik baixa uma vez os componentes de conversão (FFmpeg, ~87 MB) para `%LOCALAPPDATA%\Clipik`. Os próximos downloads começam na hora.
 
@@ -93,6 +99,7 @@ O Clipik também tem versão para celular (Android 10 ou mais novo), com o mesmo
 - Download em segundo plano, com **Pausar**, **Continuar** e **Cancelar** no app e na notificação.
 - **Login no Instagram e no X** (ícone de conta, no canto superior direito) para posts que exigem conta. O login fica só no celular.
 - O motor de download (yt-dlp) **se atualiza sozinho** uma vez por dia, então o app continua funcionando quando os sites mudam.
+- Quando sai uma versão nova do Clipik, o app avisa, baixa o APK certo para o seu celular e abre o instalador.
 
 **Instalação:** baixe o APK na [página de releases](https://github.com/oscargrs/Clipik/releases/latest) — `Clipik-android-arm64.apk` serve para quase todos os celulares (use o `armeabi-v7a` em aparelhos antigos de 32 bits) — e permita a instalação de apps desconhecidos quando o Android pedir.
 
@@ -127,9 +134,12 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ├── requirements.txt    # dependências
 ├── clipik.ico          # ícone
 ├── clipik_logo.png     # logo usado na interface
-├── docs/               # imagens do README
-└── dist/Clipik.exe     # executável
+├── dist/Clipik.exe     # executável
+├── android/            # app Android (Kotlin + Jetpack Compose)
+└── docs/               # site do Clipik (GitHub Pages) e imagens do README
 ```
+
+**Lançar uma versão nova:** atualize `APP_VERSION` no `app.py` e `versionCode`/`versionName` em `android/app/build.gradle.kts`, compile e publique uma release com a tag `vX.Y.Z` contendo `Clipik.exe` e os APKs (`Clipik-android-arm64.apk`, `Clipik-android-armeabi-v7a.apk`, `Clipik-android-x86_64.apk`). Os apps comparam a própria versão com a tag da última release e oferecem a atualização.
 
 ## ⚖️ Aviso
 
@@ -142,9 +152,9 @@ O Clipik é um projeto **open-source** de [oscargrs](https://github.com/oscargrs
 <details>
 <summary><h2>🇬🇧 English</h2></summary>
 
-**Clipik** downloads videos and music from **YouTube, X, Twitch and Instagram** — just drag the link in.
+**Clipik** downloads videos, music and GIFs from **YouTube, X, Twitch and Instagram** — just drag the link in. Free, open-source and ad-free, for Windows and Android.
 
-**[⬇ Download Clipik for Windows](https://github.com/oscargrs/Clipik/releases/latest/download/Clipik.exe)** (single ~20 MB file, no install needed)
+**[⬇ Download for Windows](https://github.com/oscargrs/Clipik/releases/latest/download/Clipik.exe)** (single ~20 MB file, no install needed) · **[⬇ Download for Android](https://github.com/oscargrs/Clipik/releases/latest/download/Clipik-android-arm64.apk)** (Android 10+)
 
 ### Features
 
@@ -155,6 +165,7 @@ O Clipik é um projeto **open-source** de [oscargrs](https://github.com/oscargrs
 - **GIF**: pick a start time and length (3–30 s) and turn that clip into an animated GIF.
 - **Pause and resume** downloads.
 - **Browser login** for posts that require an account (common on Instagram).
+- **Automatic updates:** when a new version is out, Clipik asks and updates itself with one click.
 - **Live progress** with speed and time remaining; **Mostrar arquivo** opens the folder with the file selected.
 - **Lightweight:** ~20 MB. FFmpeg is downloaded automatically (~87 MB, once) to `%LOCALAPPDATA%\Clipik` the first time it is needed.
 
@@ -162,7 +173,7 @@ O Clipik é um projeto **open-source** de [oscargrs](https://github.com/oscargrs
 
 1. Download `Clipik.exe` and open it.
 2. Drag the video link onto the window, or copy it and click **Colar**.
-3. Pick **Vídeo** or **Áudio MP3** and the quality.
+3. Pick **Vídeo**, **Áudio MP3** or **GIF** and the quality.
 4. Click **Baixar**; when done, click **Mostrar arquivo**.
 
 **Posts that require login:** sign in to the site in your browser, then pick that browser under **Login** in Clipik's footer. Firefox is the most reliable; Chrome blocks other programs from reading its login. Cookies are read on your computer and only used for requests to the video's own site; Clipik doesn't store them or send them anywhere else.
@@ -171,7 +182,7 @@ O Clipik é um projeto **open-source** de [oscargrs](https://github.com/oscargrs
 
 ### Android
 
-There is also an Android version (Android 10+) in [`android/`](android): share a link to Clipik from the YouTube/X/Instagram/Twitch app and it downloads on the phone itself (no server). Video, MP3 or GIF; background downloads with pause/resume; in-app login for Instagram and X; yt-dlp updates itself daily. Get the APK from the [releases page](https://github.com/oscargrs/Clipik/releases/latest) (`Clipik-android-arm64.apk` fits almost every phone).
+There is also an Android version (Android 10+) in [`android/`](android): share a link to Clipik from the YouTube/X/Instagram/Twitch app and it downloads on the phone itself (no server). Video, MP3 or GIF; background downloads with pause/resume; in-app login for Instagram and X; yt-dlp updates itself daily and the app offers new Clipik versions as they come out. Get the APK from the [releases page](https://github.com/oscargrs/Clipik/releases/latest) (`Clipik-android-arm64.apk` fits almost every phone).
 
 ### Developers
 
