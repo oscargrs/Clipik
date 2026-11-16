@@ -82,6 +82,20 @@ Instale o [Node.js](https://nodejs.org) ou o [Deno](https://deno.com). O Clipik 
 Lives não são baixadas enquanto acontecem. Quando a live da Twitch terminar, baixe o vídeo salvo (VOD) ou um clipe.
 </details>
 
+## 📱 Clipik para Android
+
+O Clipik também tem versão para celular (Android 10 ou mais novo), com o mesmo visual e as mesmas plataformas. Tudo roda no próprio celular — sem servidor.
+
+- **Compartilhar → Clipik:** no app do YouTube, X, Instagram ou Twitch, toque em *Compartilhar* e escolha o Clipik. A busca começa sozinha.
+- Vídeos vão para a **Galeria** (`Movies/Clipik`) e MP3 para **Música** (`Music/Clipik`).
+- O motor de download (yt-dlp) **se atualiza sozinho** uma vez por dia, então o app continua funcionando quando os sites mudam.
+
+**Instalação:** baixe o APK na [página de releases](https://github.com/oscargrs/Clipik/releases/latest) — `Clipik-android-arm64.apk` serve para quase todos os celulares (use o `armeabi-v7a` em aparelhos antigos de 32 bits) — e permita a instalação de apps desconhecidos quando o Android pedir.
+
+> No celular ainda não há login, então posts do Instagram que exigem conta não abrem. Se o YouTube pedir verificação anti-robô, troque de rede (Wi-Fi ↔ dados móveis).
+
+O código está em [`android/`](android) (Kotlin + Jetpack Compose + [youtubedl-android](https://github.com/JunkFood02/youtubedl-android)). Para compilar: `cd android` e `.\gradlew.bat assembleRelease` (precisa do JDK 17 e do Android SDK).
+
 ## 🛠️ Para desenvolvedores
 
 Feito em **Python** com [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) (interface), [yt-dlp](https://github.com/yt-dlp/yt-dlp) (downloads), [tkinterdnd2](https://github.com/Eliav2/tkinterdnd2) (arrastar e soltar) e [PyInstaller](https://pyinstaller.org) (executável).
@@ -148,6 +162,10 @@ O Clipik é um projeto **open-source** de [oscargrs](https://github.com/oscargrs
 **Posts that require login:** sign in to the site in your browser, then pick that browser under **Login** in Clipik's footer. Firefox is the most reliable; Chrome blocks other programs from reading its login. Cookies are read on your computer and only used for requests to the video's own site; Clipik doesn't store them or send them anywhere else.
 
 **Troubleshooting:** if Windows SmartScreen warns you, click *More info → Run anyway* (the exe is not code-signed). If downloads stop working, grab the latest release — platforms change often. Installing [Node.js](https://nodejs.org) or [Deno](https://deno.com) unlocks every YouTube quality. Live streams can't be downloaded while live.
+
+### Android
+
+There is also an Android version (Android 10+) in [`android/`](android): share a link to Clipik from the YouTube/X/Instagram/Twitch app and it downloads on the phone itself (no server). Videos go to the Gallery, MP3s to Music, and yt-dlp updates itself daily. Get the APK from the [releases page](https://github.com/oscargrs/Clipik/releases/latest) (`Clipik-android-arm64.apk` fits almost every phone).
 
 ### Developers
 
