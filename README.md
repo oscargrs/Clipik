@@ -20,8 +20,8 @@ Grátis, open-source e sem anúncios · Windows e Android
 
 <br>
 
-<img src="docs/tela-inicial.png" width="45%" alt="Tela inicial do Clipik">&nbsp;&nbsp;
-<img src="docs/baixando.png" width="45%" alt="Clipik baixando um vídeo">
+<img src="docs/tela-inicial.png" width="45%" alt="Tela inicial do Clipik, no tema claro">&nbsp;&nbsp;
+<img src="docs/baixando.png" width="45%" alt="Clipik baixando um vídeo, no tema escuro">
 
 </div>
 
@@ -41,6 +41,7 @@ Grátis, open-source e sem anúncios · Windows e Android
 | 📊 **Progresso em tempo real** | Porcentagem, velocidade e tempo restante; no fim, **Mostrar arquivo** abre a pasta com o arquivo selecionado. |
 | 📁 **Pasta à sua escolha** | Por padrão salva em `Downloads\Clipik - Downloads`; mude quando quiser. |
 | 🔄 **Atualização automática** | Quando sai uma versão nova, o Clipik avisa e se atualiza com um clique (ou clique na versão, no rodapé, para procurar). |
+| 🌗 **Claro e escuro** | Acompanha o tema do Windows e do celular, com a mesma família visual do [Pulso](https://github.com/oscargrs/Pulso) e da [Vitrine](https://github.com/oscargrs/Vitrine). |
 | 🪶 **Leve** | ~20 MB. O FFmpeg (usado para juntar áudio e vídeo e gerar MP3) é baixado automaticamente só na primeira vez que for necessário. |
 
 ## 🚀 Como usar
@@ -133,7 +134,8 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ├── build.ps1           # script de build
 ├── requirements.txt    # dependências
 ├── clipik.ico          # ícone
-├── clipik_logo.png     # logo usado na interface
+├── clipik_logo.png     # logo do README
+├── fonts/              # Nunito, a fonte dos títulos (licença OFL)
 ├── dist/Clipik.exe     # executável
 ├── android/            # app Android (Kotlin + Jetpack Compose)
 └── docs/               # site do Clipik (GitHub Pages) e imagens do README

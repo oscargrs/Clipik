@@ -8,7 +8,7 @@ a = Analysis(
     ['app.py'],
     pathex=[],
     binaries=[],
-    datas=[('clipik_logo.png', '.'), ('clipik.ico', '.')],
+    datas=[('clipik.ico', '.'), ('fonts/Nunito_800ExtraBold.ttf', 'fonts'), ('fonts/OFL.txt', 'fonts')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

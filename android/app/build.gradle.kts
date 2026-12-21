@@ -20,8 +20,8 @@ android {
         minSdk = 29          // Android 10+ (salvar em Galeria/Música sem pedir permissão)
         targetSdk = 37
         // Mesmo número das releases do GitHub (v2.3.0...), usado para saber se há atualização
-        versionCode = 3
-        versionName = "2.3.0"
+        versionCode = 4
+        versionName = "2.4.0"
     }
 
     // Um APK por arquitetura: cada um leva só o Python/ffmpeg do seu processador

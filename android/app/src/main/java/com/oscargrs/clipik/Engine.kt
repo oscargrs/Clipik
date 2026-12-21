@@ -34,11 +34,11 @@ data class MediaInfo(
 )
 
 enum class Platform(val label: String, val color: Long) {
-    YOUTUBE("YouTube", 0xFFFF4E45),
-    X("X", 0xFFE7E9EA),
-    TWITCH("Twitch", 0xFFA970FF),
-    INSTAGRAM("Instagram", 0xFFF0569A),
-    OTHER("Site", 0xFF8A94A8);
+    YOUTUBE("YouTube", 0xFFE0322C),
+    X("X", 0xFF3B4658),
+    TWITCH("Twitch", 0xFF8A4DF0),
+    INSTAGRAM("Instagram", 0xFFD6347A),
+    OTHER("Site", 0xFF5A6476);
 
     companion object {
         fun of(extractorKey: String?): Platform {

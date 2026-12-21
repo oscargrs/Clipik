@@ -1,7 +1,6 @@
 package com.oscargrs.clipik
 
 import android.annotation.SuppressLint
-import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -10,7 +9,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -44,7 +42,7 @@ import com.oscargrs.clipik.ui.Accent
 import com.oscargrs.clipik.ui.Bg
 import com.oscargrs.clipik.ui.ClipikTheme
 import com.oscargrs.clipik.ui.Muted
-import com.oscargrs.clipik.ui.Surface2
+import com.oscargrs.clipik.ui.Nunito
 import com.oscargrs.clipik.ui.TextMain
 
 /** Tela de login: abre o site num WebView e fecha sozinha quando a conta conecta. */
@@ -54,7 +52,7 @@ class LoginActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        enableEdgeToEdge()
         val site = Site.valueOf(intent.getStringExtra(EXTRA_SITE) ?: Site.INSTAGRAM.name)
 
         setContent {
@@ -63,12 +61,13 @@ class LoginActivity : ComponentActivity() {
                 BackHandler { if (webView?.canGoBack() == true) webView?.goBack() else finish() }
                 Column(Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
                     Row(
-                        Modifier.fillMaxWidth().background(Surface2).padding(horizontal = 4.dp, vertical = 2.dp),
+                        Modifier.fillMaxWidth().background(Bg).padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(onClick = { finish() }) { Icon(Icons.Rounded.Close, "Fechar", tint = TextMain) }
                         Column(Modifier.weight(1f)) {
-                            Text("Entrar no ${site.label}", color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("Entrar no ${site.label}", color = TextMain, fontSize = 20.sp,
+                                fontFamily = Nunito, fontWeight = FontWeight.ExtraBold)
                             Text("O login fica só neste celular", color = Muted, fontSize = 12.sp)
                         }
                         TextButton(onClick = { complete(site, manual = true) }) {

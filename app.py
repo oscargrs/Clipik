@@ -13,7 +13,7 @@ from io import BytesIO
 
 import customtkinter as ctk
 from tkinter import filedialog, messagebox
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageOps, ImageTk
 import yt_dlp
 from yt_dlp.utils import download_range_func
 
@@ -142,7 +142,7 @@ def base_ydl_opts():
 # Atualizações: compara com a última release do GitHub e troca o próprio exe
 # ----------------------------------------------------------------------------
 
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 REPO = "oscargrs/Clipik"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 # CLIPIK_UPDATE_URL permite testar com um JSON local no lugar da API do GitHub
@@ -252,10 +252,10 @@ SUPPORTED_RE = re.compile(r"(youtube\.com|youtu\.be|twitter\.com|x\.com|twitch\.
 
 # Plataformas destacadas na interface: (nome, cor do selo)
 PLATFORMS = {
-    "youtube": ("YouTube", "#ff4e45"),
-    "twitter": ("X", "#e7e9ea"),
-    "twitch": ("Twitch", "#a970ff"),
-    "instagram": ("Instagram", "#f0569a"),
+    "youtube": ("YouTube", "#e0322c"),
+    "twitter": ("X", "#3b4658"),
+    "twitch": ("Twitch", "#8a4df0"),
+    "instagram": ("Instagram", "#d6347a"),
 }
 
 # Navegadores de onde o yt-dlp pode ler o login (cookies)
@@ -298,7 +298,7 @@ def platform_of(info):
     for k, v in PLATFORMS.items():
         if key.startswith(k):
             return v
-    return (info.get("extractor_key") or "Site", MUTED)
+    return (info.get("extractor_key") or "Site", "#5a6476")
 
 
 def friendly_error(msg, browser):
@@ -378,39 +378,203 @@ def rounded_image(img, size, radius):
     return out
 
 
-def style_title_bar(window, bg_hex):
-    """Barra de título escura no Windows 10/11."""
+def style_title_bar(window, color):
+    """Barra de título na cor do fundo, clara ou escura (Windows 10/11)."""
     try:
+        bg_hex = pick(color)
         hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
-        dark = ctypes.c_int(1)
+        dark = ctypes.c_int(int(is_dark()))
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), 4)
-        r, g, b = (int(bg_hex[i:i + 2], 16) for i in (1, 3, 5))
+        r, g, b = hex_rgb(bg_hex)
         color = ctypes.c_int(b << 16 | g << 8 | r)
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(color), 4)
     except Exception:
         pass
 
 
+def is_dark():
+    return ctk.get_appearance_mode() == "Dark"
+
+
+def pick(color):
+    """Cor do tema atual: as cores abaixo são pares (claro, escuro)."""
+    return color[1 if is_dark() else 0] if isinstance(color, tuple) else color
+
+
+def hex_rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def mix(a, b, t):
+    """Mistura b sobre a (t = opacidade de b). O Tk não tem transparência."""
+    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+
+
+def rgb_hex(c):
+    return "#%02x%02x%02x" % tuple(c[:3])
+
+
 # ----------------------------------------------------------------------------
 # Interface
 # ----------------------------------------------------------------------------
 
-BG = "#0b0f17"
-SURFACE = "#121826"
-SURFACE_2 = "#1a2233"
-BORDER = "#253045"
-TEXT = "#e8ecf3"
-MUTED = "#8a94a8"
-ACCENT = "#2d84ff"
-ACCENT_HOVER = "#1f6fe0"
-ACCENT_SOFT = "#16294a"
-SUCCESS = "#22c55e"
-DANGER = "#f87171"
+# Cores da família Pulso / Vitrine / Clipik, em pares (claro, escuro): fundo cinza levemente
+# azulado com superfícies brancas por cima. O painel do ciano ao azul é só do Clipik.
+BG = ("#f2f4f8", "#0a0d12")
+SURFACE = ("#ffffff", "#161a22")
+SURFACE_2 = ("#e7ebf2", "#252b36")
+BORDER = ("#dbe1ea", "#303744")
+LINE = ("#e2e7ef", "#262c37")
+TEXT = ("#0e1726", "#eef2f8")
+MUTED = ("#5a6476", "#9ca6b5")
+ACCENT = ("#1570dc", "#5aa9ff")
+ACCENT_HOVER = ("#0f5fbf", "#7dbbff")
+ON_ACCENT = ("#ffffff", "#06121f")
+ON_ACCENT_OFF = ("#cfe0ff", "#2c4a6b")
+SUCCESS = ("#16803c", "#4ade80")
+SUCCESS_HOVER = ("#116630", "#74e69c")
+DANGER = ("#d42a2a", "#f87171")
+HERO_TOP = ("#0c93ce", "#0b82b8")
+HERO_BASE = ("#1450c4", "#1244a6")
 FONT = "Segoe UI"
+FONT_TITLE = "Nunito ExtraBold"      # a fonte de títulos do Pulso e da Vitrine (pasta fonts)
+FONT_ICON = "Segoe MDL2 Assets"      # ícones que já vêm no Windows
 
-ctk.set_appearance_mode("dark")
+ctk.set_appearance_mode("system")
+if not ctk.FontManager.load_font(resource_path(os.path.join("fonts", "Nunito_800ExtraBold.ttf"))):
+    FONT_TITLE = FONT
 
 _Base = (ctk.CTk, TkinterDnD.DnDWrapper) if HAS_DND else (ctk.CTk,)
+
+
+class Hero(ctk.CTkCanvas):
+    """Topo da janela: o brilho da marca, o título e o painel em degradê com círculos de luz.
+
+    O Tk não tem degradê nem transparência, então o fundo é uma imagem e os textos são
+    desenhados sobre ela. Os botões e o campo são widgets normais, com os cantos pintados
+    na cor do degradê naquele ponto."""
+
+    PAD, TOP, RADIUS = 32, 90, 24
+
+    def __init__(self, app):
+        super().__init__(app, highlightthickness=0, bd=0)
+        self.app = app
+        self.compact = False
+        self.hot = False
+        self.hint = ""
+        self.scale_f = 1.0
+        self._size = None
+        big = dict(height=44, corner_radius=12)
+        self.folder_btn = ctk.CTkButton(self, text="Abrir pasta", width=110, height=36, corner_radius=12,
+                                        font=app.f_btn, fg_color=("#ffffff", "#252b36"), hover_color=BORDER,
+                                        text_color=TEXT, command=app.open_folder)
+        self.entry = ctk.CTkEntry(self, placeholder_text="Link do YouTube, X, Twitch ou Instagram",
+                                  border_width=0, fg_color="#ffffff", text_color=HERO_BASE,
+                                  placeholder_text_color="#6b7587", font=app.f_body, **big)
+        self.search = ctk.CTkButton(self, text="Buscar", width=112, font=app.f_btn, fg_color="#ffffff",
+                                    hover_color="#e3edfb", text_color=HERO_BASE,
+                                    text_color_disabled="#8fa9d6", command=app.fetch, **big)
+        self.paste = ctk.CTkButton(self, text="Colar", width=84, font=app.f_btn, text_color="#ffffff",
+                                   command=app.paste, **big)
+        self.bind("<Configure>", lambda e: self.redraw())
+        ctk.AppearanceModeTracker.add(lambda _mode: self.redraw(force=True), self)
+
+    def set_state(self, compact=None, hot=None, hint=None):
+        if compact is not None:
+            self.compact = compact
+        if hot is not None:
+            self.hot = hot
+        if hint is not None:
+            self.hint = hint
+        self.redraw(force=True)
+
+    def panel_height(self):
+        return 108 if self.compact else 212
+
+    def redraw(self, force=False):
+        f = ctk.ScalingTracker.get_window_scaling(self.app)
+        height = round((self.TOP + self.panel_height() + 4) * f)
+        if int(float(self.cget("height"))) != height:
+            self.configure(height=height)
+        w = self.winfo_width()
+        if w < 50 or (not force and self._size == (w, f)):
+            return
+        self._size, self.scale_f = (w, f), f
+        px = lambda v: round(v * f)
+        left, top = px(self.PAD), px(self.TOP)
+        right, bottom = w - left, top + px(self.panel_height())
+        img = self._background(w, height, (left, top, right, bottom), px)
+        self.photo = ImageTk.PhotoImage(img)
+        self.delete("all")
+        self.create_image(0, 0, image=self.photo, anchor="nw")
+
+        def text(x, y, s, font, size, color, anchor="nw", weight="normal"):
+            self.create_text(x, y, text=s, font=(font, -px(size), weight), fill=color, anchor=anchor)
+
+        text(left, px(16), "Clipik", FONT_TITLE, 32, pick(TEXT))
+        text(left + 1, px(58), "Baixe vídeos, músicas e GIFs", FONT, 13, pick(MUTED))
+        self._place(self.folder_btn, right, px(26), img, "ne")
+
+        inner = px(24)
+        soft = rgb_hex(mix(img.getpixel((left + inner, top + inner)), (255, 255, 255), .88))
+        if self.compact:
+            text(left + inner, top + px(14), self.hint, FONT, 13, "#ffffff" if self.hot else soft, weight="bold")
+        else:
+            text(left + inner, top + px(20), "Baixar", FONT, 13, soft)
+            text(right - inner, top + px(20), "YouTube  ·  X  ·  Twitch  ·  Instagram", FONT, 13,
+                 rgb_hex(mix(img.getpixel((right - inner, top + inner)), (255, 255, 255), .9)), "ne")
+            text(left + inner, top + px(44), self.hint, FONT_TITLE, 36, "#ffffff")
+            text(left + inner + 1, top + px(94), "Vídeo em MP4, só a música em MP3 ou um trecho em GIF",
+                 FONT, 13, soft)
+
+        row = bottom - px((18 if self.compact else 24) + 44)
+        self._place(self.search, right - inner, row, img, "ne")
+        self._place(self.paste, right - inner - px(112 + 10), row, img, "ne", glass=True)
+        x0 = left + inner
+        width = (right - inner - px(112 + 10 + 84 + 10) - x0) / f
+        self.entry.configure(width=max(120, width))
+        self._place(self.entry, x0, row, img, "nw")
+
+    def _place(self, widget, x, y, img, anchor, glass=False):
+        """Põe o widget no canvas e pinta os cantos com a cor do fundo embaixo dele."""
+        f = self.scale_f
+        w, h = widget.cget("width") * f, widget.cget("height") * f
+        cx = min(img.width - 1, max(0, int(x - w / 2 if anchor == "ne" else x + w / 2)))
+        base = img.getpixel((cx, min(img.height - 1, int(y + h / 2))))
+        widget.configure(bg_color=rgb_hex(base))
+        if glass:
+            widget.configure(fg_color=rgb_hex(mix(base, (255, 255, 255), .2)),
+                             hover_color=rgb_hex(mix(base, (255, 255, 255), .32)))
+        self.create_window(x, y, window=widget, anchor=anchor)
+
+    def _background(self, w, h, panel, px):
+        bg, top, base = (hex_rgb(pick(c)) for c in (BG, HERO_TOP, HERO_BASE))
+        # brilho da marca no alto, sumindo até a cor do fundo
+        glow = Image.new("RGB", (1, h))
+        for y in range(h):
+            glow.putpixel((0, y), mix(bg, top, .22 * max(0, 1 - y / (h * .8))))
+        img = glow.resize((w, h))
+        x0, y0, x1, y1 = panel
+        pw, ph = x1 - x0, y1 - y0
+        n = 48
+        grad = Image.new("RGB", (n, n))
+        for y in range(n):
+            for x in range(n):
+                grad.putpixel((x, y), mix(top, base, (x * .55 + y) / (n * 1.55)))
+        card = grad.resize((pw, ph), Image.BICUBIC).convert("RGBA")
+        k = 2                              # suaviza as bordas dos círculos e dos cantos
+        light = Image.new("L", (pw * k, ph * k), 0)
+        d = ImageDraw.Draw(light)
+        for cx, cy, r, alpha in ((pw - px(60), px(-10), px(150), .10), (px(10), ph + px(10), px(90), .07)):
+            d.ellipse([(cx - r) * k, (cy - r) * k, (cx + r) * k, (cy + r) * k], fill=round(255 * alpha))
+        light = light.resize((pw, ph), Image.LANCZOS)
+        if self.hot:
+            light = light.point(lambda v: min(255, v + 34))
+        card.paste((255, 255, 255, 255), (0, 0), light)
+        mask = Image.new("L", (pw * k, ph * k), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw * k - 1, ph * k - 1), px(self.RADIUS) * k, fill=255)
+        img.paste(card.convert("RGB"), (x0, y0), mask.resize((pw, ph), Image.LANCZOS))
+        return img
 
 
 class Clipik(*_Base):
@@ -439,23 +603,23 @@ class Clipik(*_Base):
         self.current_url = None
 
         self.title("Clipik")
-        self.geometry("780x660")
-        self.minsize(700, 620)
+        self.geometry("780x680")
+        self.minsize(700, 660)
         self.configure(fg_color=BG)
         try:
             self.iconbitmap(resource_path("clipik.ico"))
         except Exception:
             pass
         self.after(10, lambda: style_title_bar(self, BG))
+        ctk.AppearanceModeTracker.add(lambda _mode: style_title_bar(self, BG), self)
 
-        self.f_title = ctk.CTkFont(FONT, 22, "bold")
-        self.f_h2 = ctk.CTkFont(FONT, 17, "bold")
+        self.f_h2 = ctk.CTkFont(FONT_TITLE, 20)
         self.f_body = ctk.CTkFont(FONT, 13)
         self.f_small = ctk.CTkFont(FONT, 12)
         self.f_btn = ctk.CTkFont(FONT, 13, "bold")
 
-        self.build_header()
-        self.build_drop_zone()
+        self.build_hero()
+        self.build_platforms()
         self.build_result_card()
         self.build_footer()
 
@@ -473,74 +637,53 @@ class Clipik(*_Base):
         self.bind("<FocusIn>", self.maybe_prefill_from_clipboard)
 
     # ---------------------------------------------------------------- layout
-    def build_header(self):
-        header = ctk.CTkFrame(self, fg_color="transparent")
-        header.pack(fill="x", padx=32, pady=(26, 18))
-
-        try:
-            logo = Image.open(resource_path("clipik_logo.png"))
-            self.logo_img = ctk.CTkImage(logo, logo, size=(44, 44))
-            ctk.CTkLabel(header, image=self.logo_img, text="").pack(side="left")
-        except Exception:
-            pass
-
-        titles = ctk.CTkFrame(header, fg_color="transparent")
-        titles.pack(side="left", padx=14)
-        ctk.CTkLabel(titles, text="Clipik", font=self.f_title, text_color=TEXT).pack(anchor="w")
-        ctk.CTkLabel(titles, text="Baixe vídeos e músicas do YouTube, X, Twitch e Instagram",
-                     font=self.f_small, text_color=MUTED).pack(anchor="w")
-
-        ctk.CTkButton(header, text="Abrir pasta", width=110, height=34, corner_radius=10,
-                      font=self.f_small, fg_color=SURFACE_2, hover_color=BORDER,
-                      text_color=TEXT, command=self.open_folder).pack(side="right")
-
-    def build_drop_zone(self):
-        self.drop = ctk.CTkFrame(self, fg_color=SURFACE, corner_radius=18,
-                                 border_width=2, border_color=BORDER)
-        self.drop.pack(fill="x", padx=32)
-
-        self.drop_icon = ctk.CTkLabel(self.drop, text="⤓", font=ctk.CTkFont(FONT, 34),
-                                      text_color=ACCENT, width=64, height=64,
-                                      fg_color=ACCENT_SOFT, corner_radius=32)
-        self.drop_icon.pack(pady=(26, 10))
-        hint = "Arraste um link para cá" if self.dnd_ok else "Cole um link abaixo"
-        self.drop_title = ctk.CTkLabel(self.drop, text=hint, font=self.f_h2, text_color=TEXT)
-        self.drop_title.pack()
-
-        self.drop_sub = ctk.CTkFrame(self.drop, fg_color="transparent")
-        self.drop_sub.pack(pady=(8, 16))
-        for name, color in PLATFORMS.values():
-            ctk.CTkLabel(self.drop_sub, text=name, font=self.f_small, text_color=color,
-                         fg_color=SURFACE_2, corner_radius=8, height=24).pack(side="left", padx=3)
-
-        row = ctk.CTkFrame(self.drop, fg_color="transparent")
-        row.pack(fill="x", padx=22, pady=(0, 22))
-
-        self.url_entry = ctk.CTkEntry(row, placeholder_text="Link do YouTube, X, Twitch ou Instagram",
-                                      height=44, corner_radius=12, border_width=1,
-                                      fg_color=BG, border_color=BORDER, text_color=TEXT,
-                                      placeholder_text_color="#5b6578", font=self.f_body)
-        self.url_entry.pack(side="left", fill="x", expand=True)
+    def build_hero(self):
+        self.hero = Hero(self)
+        self.hero.pack(fill="x")
+        self.url_entry, self.search_btn = self.hero.entry, self.hero.search
         self.url_entry.bind("<Return>", lambda e: self.fetch())
-
-        self.search_btn = ctk.CTkButton(row, text="Buscar", width=104, height=44, corner_radius=12,
-                                        font=self.f_btn, fg_color=ACCENT, hover_color=ACCENT_HOVER,
-                                        text_color_disabled="#cfe0ff", command=self.fetch)
-        self.search_btn.pack(side="right", padx=(8, 0))
-        ctk.CTkButton(row, text="Colar", width=76, height=44, corner_radius=12, font=self.f_small,
-                      fg_color=SURFACE_2, hover_color=BORDER, text_color=TEXT,
-                      command=self.paste).pack(side="right", padx=(8, 0))
+        self.reset_drop_style()
 
         self.status = ctk.CTkLabel(self, text="", font=self.f_small, text_color=MUTED)
         self.loading = ctk.CTkProgressBar(self, mode="indeterminate", height=4, width=220,
                                           progress_color=ACCENT, fg_color=SURFACE_2)
 
+    def build_platforms(self):
+        """Tela inicial: os sites suportados. Some quando um vídeo é carregado."""
+        self.platforms = ctk.CTkFrame(self, fg_color="transparent")
+        self.platforms.pack(fill="x", padx=32, pady=(18, 0))
+        ctk.CTkLabel(self.platforms, text="Funciona com", font=self.f_h2, text_color=TEXT).pack(
+            anchor="w", padx=4, pady=(0, 6))
+        card = ctk.CTkFrame(self.platforms, fg_color=SURFACE, corner_radius=20)
+        card.pack(fill="x")
+        icons = {"youtube": ("\ue768", "Vídeos e Shorts"), "twitter": ("X", "Posts com vídeo"),
+                 "twitch": ("\ue7fc", "Clipes e VODs"), "instagram": ("\ue722", "Reels e posts")}
+        for i, (key, (name, color)) in enumerate(PLATFORMS.items()):
+            icon, detail = icons[key]
+            card.grid_columnconfigure(i, weight=1, uniform="p")
+            cell = ctk.CTkFrame(card, fg_color="transparent")
+            cell.grid(row=0, column=i, sticky="w", padx=(16, 0), pady=16)
+            font = ctk.CTkFont(FONT_TITLE, 16) if icon == "X" else ctk.CTkFont(FONT_ICON, 15)
+            ctk.CTkLabel(cell, text=icon, font=font, text_color="#ffffff", fg_color=color,
+                         width=30, height=30, corner_radius=8).pack(side="left")
+            texts = ctk.CTkFrame(cell, fg_color="transparent")
+            texts.pack(side="left", padx=(10, 0))
+            ctk.CTkLabel(texts, text=name, font=self.f_body, text_color=TEXT, height=18).pack(anchor="w")
+            ctk.CTkLabel(texts, text=detail, font=self.f_small, text_color=MUTED, height=17).pack(anchor="w")
+
+    def fit_height(self):
+        """Aumenta a janela se o conteúdo (ex.: uma mensagem longa) não couber."""
+        self.update_idletasks()
+        need, now = self.winfo_reqheight(), self.winfo_height()
+        if need > now and self.state() == "normal":
+            f = ctk.ScalingTracker.get_window_scaling(self)
+            self.geometry(f"{round(self.winfo_width() / f)}x{round(need / f)}")
+
     def build_result_card(self):
-        self.card = ctk.CTkFrame(self, fg_color=SURFACE, corner_radius=18,
-                                 border_width=1, border_color=BORDER)
+        self.card = ctk.CTkFrame(self, fg_color=SURFACE, corner_radius=20)
 
         top = ctk.CTkFrame(self.card, fg_color="transparent")
-        top.pack(fill="x", padx=20, pady=(20, 0))
+        top.pack(fill="x", padx=20, pady=(18, 0))
 
         self.thumb = ctk.CTkLabel(top, text="", width=240, height=135,
                                   fg_color=SURFACE_2, corner_radius=12)
@@ -550,10 +693,10 @@ class Clipik(*_Base):
         meta.pack(side="left", fill="both", expand=True, padx=(18, 0))
 
         self.badge = ctk.CTkLabel(meta, text="", font=ctk.CTkFont(FONT, 11, "bold"),
-                                  fg_color=SURFACE_2, corner_radius=8, height=22)
+                                  fg_color=SURFACE_2, text_color="#ffffff", corner_radius=8, height=22)
         self.badge.pack(anchor="w", pady=(0, 6))
 
-        self.v_title = ctk.CTkLabel(meta, text="", font=ctk.CTkFont(FONT, 16, "bold"),
+        self.v_title = ctk.CTkLabel(meta, text="", font=ctk.CTkFont(FONT_TITLE, 18),
                                     text_color=TEXT, justify="left", anchor="w", wraplength=360)
         self.v_title.pack(fill="x", anchor="w")
         self.v_meta = ctk.CTkLabel(meta, text="", font=self.f_small, text_color=MUTED,
@@ -564,7 +707,8 @@ class Clipik(*_Base):
                                            font=self.f_small, corner_radius=10,
                                            fg_color=SURFACE_2, unselected_color=SURFACE_2,
                                            unselected_hover_color=BORDER,
-                                           selected_color=ACCENT, selected_hover_color=ACCENT_HOVER,
+                                           selected_color=("#ffffff", "#465062"),
+                                           selected_hover_color=("#ffffff", "#465062"),
                                            text_color=TEXT, command=self.on_mode_change)
         self.mode.set("Vídeo")
         self.mode.pack(anchor="w")
@@ -573,7 +717,7 @@ class Clipik(*_Base):
         opts_row.pack(anchor="w", pady=(10, 0))
         menu_style = dict(height=34, corner_radius=10, font=self.f_small, dropdown_font=self.f_small,
                           fg_color=SURFACE_2, button_color=SURFACE_2, button_hover_color=BORDER,
-                          text_color=TEXT, dropdown_fg_color=SURFACE_2, dropdown_hover_color=BORDER,
+                          text_color=TEXT, dropdown_fg_color=SURFACE, dropdown_hover_color=SURFACE_2,
                           dropdown_text_color=TEXT)
         self.quality = ctk.CTkOptionMenu(opts_row, values=["-"], width=200, **menu_style)
         self.quality.pack(side="left")
@@ -592,12 +736,12 @@ class Clipik(*_Base):
         self.gif_len.pack(side="left", padx=(8, 0))
 
         bottom = ctk.CTkFrame(self.card, fg_color="transparent")
-        bottom.pack(fill="x", padx=20, pady=20)
+        bottom.pack(fill="x", padx=20, pady=(16, 18))
 
         self.dl_btn = ctk.CTkButton(bottom, text="Baixar", width=150, height=46, corner_radius=12,
                                     font=ctk.CTkFont(FONT, 14, "bold"), fg_color=ACCENT,
-                                    hover_color=ACCENT_HOVER, text_color_disabled="#cfe0ff",
-                                    command=self.start_download)
+                                    hover_color=ACCENT_HOVER, text_color=ON_ACCENT,
+                                    text_color_disabled=ON_ACCENT_OFF, command=self.start_download)
         self.dl_btn.pack(side="right")
         self.pause_btn = ctk.CTkButton(bottom, text="Pausar", width=96, height=46, corner_radius=12,
                                        font=self.f_btn, fg_color=SURFACE_2, hover_color=BORDER,
@@ -615,36 +759,49 @@ class Clipik(*_Base):
 
     def build_footer(self):
         foot = ctk.CTkFrame(self, fg_color="transparent")
-        foot.pack(side="bottom", fill="x", padx=32, pady=(0, 18))
-
-        self.folder_label = ctk.CTkLabel(foot, text="", font=self.f_small, text_color=MUTED,
-                                         anchor="w")
-        self.folder_label.pack(side="left")
-        ctk.CTkButton(foot, text="Alterar", width=60, height=24, corner_radius=8,
-                      font=self.f_small, fg_color="transparent", hover_color=SURFACE_2,
-                      text_color=ACCENT, command=self.choose_folder).pack(side="left", padx=6)
-
-        ctk.CTkLabel(foot, text="Login", font=self.f_small, text_color=MUTED).pack(side="left",
-                                                                                  padx=(14, 6))
-        self.browser_menu = ctk.CTkOptionMenu(foot, values=list(BROWSERS), width=112, height=26,
-                                              corner_radius=8, font=self.f_small,
-                                              dropdown_font=self.f_small, fg_color=SURFACE_2,
-                                              button_color=SURFACE_2, button_hover_color=BORDER,
-                                              text_color=TEXT, dropdown_fg_color=SURFACE_2,
-                                              dropdown_hover_color=BORDER, dropdown_text_color=TEXT,
-                                              command=self.on_browser_change)
-        self.browser_menu.set(self.browser_name)
-        self.browser_menu.pack(side="left")
-
+        foot.pack(side="bottom", fill="x", padx=36, pady=(8, 14))
         gh = ctk.CTkLabel(foot, text="github.com/oscargrs", font=self.f_small,
-                          text_color="#5b6578", cursor="hand2")
-        gh.pack(side="right")
+                          text_color=MUTED, cursor="hand2", height=20)
+        gh.pack(side="left")
         gh.bind("<Button-1>", lambda e: webbrowser.open("https://github.com/oscargrs"))
         self.version_label = ctk.CTkLabel(foot, text=f"v{APP_VERSION}", font=self.f_small,
-                                          text_color="#5b6578", cursor="hand2")
-        self.version_label.pack(side="right", padx=(0, 12))
+                                          text_color=MUTED, cursor="hand2", height=20)
+        self.version_label.pack(side="right")
         self.version_label.bind("<Button-1>", lambda e: self.check_updates(manual=True))
+
+        # Ajustes numa lista agrupada, como no Pulso: selo colorido, título e ação à direita
+        group = ctk.CTkFrame(self, fg_color=SURFACE, corner_radius=20)
+        group.pack(side="bottom", fill="x", padx=32, pady=(12, 0))
+        row, self.folder_label = self.list_row(group, "\ued25", "#1570dc", "Salvar em")
+        ctk.CTkButton(row, text="Alterar", width=112, height=32, corner_radius=10,
+                      font=self.f_small, fg_color=SURFACE_2, hover_color=BORDER,
+                      text_color=TEXT, command=self.choose_folder).pack(side="right")
+        ctk.CTkFrame(group, fg_color=LINE, height=2, corner_radius=0).pack(fill="x", padx=(62, 0))
+        row, _ = self.list_row(group, "\ue77b", "#7a5cf5", "Login",
+                               "Usa a conta aberta no navegador, para posts que pedem login")
+        self.browser_menu = ctk.CTkOptionMenu(row, values=list(BROWSERS), width=112, height=32,
+                                              corner_radius=10, font=self.f_small,
+                                              dropdown_font=self.f_small, fg_color=SURFACE_2,
+                                              button_color=SURFACE_2, button_hover_color=BORDER,
+                                              text_color=TEXT, dropdown_fg_color=SURFACE,
+                                              dropdown_hover_color=SURFACE_2, dropdown_text_color=TEXT,
+                                              command=self.on_browser_change)
+        self.browser_menu.set(self.browser_name)
+        self.browser_menu.pack(side="right")
         self.update_folder_label()
+
+    def list_row(self, parent, icon, color, title, detail=""):
+        """Linha de lista agrupada. Devolve a linha e o texto de detalhe."""
+        row = ctk.CTkFrame(parent, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=7)
+        ctk.CTkLabel(row, text=icon, font=ctk.CTkFont(FONT_ICON, 15), text_color="#ffffff",
+                     fg_color=color, width=30, height=30, corner_radius=8).pack(side="left")
+        texts = ctk.CTkFrame(row, fg_color="transparent")
+        texts.pack(side="left", padx=(16, 0))
+        ctk.CTkLabel(texts, text=title, font=self.f_body, text_color=TEXT, height=18).pack(anchor="w")
+        sub = ctk.CTkLabel(texts, text=detail, font=self.f_small, text_color=MUTED, height=17)
+        sub.pack(anchor="w")
+        return row, sub
 
     # ------------------------------------------------------------ helpers UI
     def ui(self, fn, *args):
@@ -653,7 +810,7 @@ class Clipik(*_Base):
     def set_status(self, text, color=MUTED, loading=False):
         self.status.configure(text=text, text_color=color, wraplength=640)
         if text:
-            self.status.pack(pady=(12, 0), after=self.drop)
+            self.status.pack(pady=(12, 0), after=self.hero)
         else:
             self.status.pack_forget()
         if loading:
@@ -662,6 +819,8 @@ class Clipik(*_Base):
         else:
             self.loading.stop()
             self.loading.pack_forget()
+        if text:
+            self.fit_height()
 
     def on_browser_change(self, value):
         self.browser_name = value
@@ -678,8 +837,7 @@ class Clipik(*_Base):
 
     def update_folder_label(self):
         path = self.out_folder
-        short = path if len(path) <= 44 else "…" + path[-42:]
-        self.folder_label.configure(text=f"Salvando em  {short}")
+        self.folder_label.configure(text=path if len(path) <= 70 else "…" + path[-68:])
 
     def set_busy(self, busy):
         self.busy = busy
@@ -693,8 +851,7 @@ class Clipik(*_Base):
 
     # ------------------------------------------------------- drag and drop
     def on_drag_enter(self, event):
-        self.drop.configure(border_color=ACCENT, fg_color="#132036")
-        self.drop_title.configure(text="Solte para buscar")
+        self.hero.set_state(hot=True, hint="Solte para buscar")
         return event.action
 
     def on_drag_leave(self, event):
@@ -702,19 +859,12 @@ class Clipik(*_Base):
         return event.action
 
     def reset_drop_style(self):
-        self.drop.configure(border_color=BORDER, fg_color=SURFACE)
+        """Com um vídeo carregado, o painel encolhe para dar espaço ao cartão."""
         if self.info:
-            self.drop_title.configure(text="Arraste outro link ou cole abaixo")
+            hint = "Arraste outro link ou cole abaixo" if self.dnd_ok else "Cole outro link"
         else:
-            self.drop_title.configure(text="Arraste um link para cá")
-
-    def compact_drop_zone(self):
-        """Com um vídeo carregado, a área de arrastar encolhe para dar espaço ao cartão."""
-        self.drop_icon.pack_forget()
-        self.drop_sub.pack_forget()
-        self.drop_title.configure(text="Arraste outro link ou cole abaixo",
-                                  font=ctk.CTkFont(FONT, 14, "bold"))
-        self.drop_title.pack_configure(pady=(16, 10))
+            hint = "Arraste um link" if self.dnd_ok else "Cole um link"
+        self.hero.set_state(compact=bool(self.info), hot=False, hint=hint)
 
     def on_drop(self, event):
         self.reset_drop_style()
@@ -850,7 +1000,7 @@ class Clipik(*_Base):
         self.set_status("")
 
         name, color = platform_of(info)
-        self.badge.configure(text=f"  {name}  ", text_color=color)
+        self.badge.configure(text=f"  {name}  ", fg_color=color)
 
         formats = info.get("formats") or []
         heights = sorted({f["height"] for f in formats
@@ -872,8 +1022,10 @@ class Clipik(*_Base):
             self.thumb.configure(image=None, fg_color=SURFACE_2)
 
         self.on_mode_change(self.mode.get())
-        self.compact_drop_zone()
-        self.card.pack(fill="x", padx=32, pady=(16, 0))
+        self.reset_drop_style()
+        self.card.pack(fill="x", padx=32, pady=(12, 0), after=self.hero)
+        self.platforms.pack_forget()
+        self.fit_height()
 
     # --------------------------------------------------------------- download
     def start_download(self):
@@ -908,7 +1060,7 @@ class Clipik(*_Base):
         # Pausar só vale para vídeo/MP3 (o GIF baixa um trecho curto de uma vez)
         if args[1] != "gif":
             self.pause_btn.configure(state="normal", text="Pausar")
-            self.pause_btn.pack(side="right", padx=(0, 8), before=self.dl_btn)
+            self.pause_btn.pack(side="right", padx=(0, 8), after=self.dl_btn)
         self.dl_btn.configure(text="Baixar", fg_color=ACCENT, hover_color=ACCENT_HOVER,
                               command=self.start_download)
         threading.Thread(target=self._download_worker, args=args, daemon=True).start()
@@ -1050,7 +1202,7 @@ class Clipik(*_Base):
         self.p_bar.configure(progress_color=SUCCESS)
         self.p_bar.set(1)
         self.p_label.configure(text="Download concluído!", text_color=SUCCESS)
-        self.dl_btn.configure(text="Mostrar arquivo", fg_color=SUCCESS, hover_color="#16a34a",
+        self.dl_btn.configure(text="Mostrar arquivo", fg_color=SUCCESS, hover_color=SUCCESS_HOVER,
                               command=self.show_file)
 
     def download_failed(self, msg):
@@ -1125,8 +1277,8 @@ class UpdateDialog(ctk.CTkToplevel):
                      font=app.f_small, text_color=MUTED, anchor="w").pack(fill="x", pady=(2, 12))
 
         notes = plain_notes(rel["notes"]) or "Melhorias e correções."
-        tb = ctk.CTkTextbox(box, width=440, height=190, corner_radius=12, fg_color=SURFACE,
-                            border_width=1, border_color=BORDER, text_color=TEXT, font=app.f_body,
+        tb = ctk.CTkTextbox(box, width=440, height=190, corner_radius=16, fg_color=SURFACE,
+                            text_color=TEXT, font=app.f_body,
                             wrap="word")
         tb.insert("1.0", notes)
         tb.configure(state="disabled")
@@ -1141,7 +1293,8 @@ class UpdateDialog(ctk.CTkToplevel):
         self.btns.pack(fill="x", pady=(18, 0))
         self.update_btn = ctk.CTkButton(self.btns, text="Atualizar agora", width=150, height=40,
                                         corner_radius=10, font=app.f_btn, fg_color=ACCENT,
-                                        hover_color=ACCENT_HOVER, command=self.start)
+                                        hover_color=ACCENT_HOVER, text_color=ON_ACCENT,
+                                        command=self.start)
         self.update_btn.pack(side="right")
         self.later_btn = ctk.CTkButton(self.btns, text="Depois", width=90, height=40,
                                        corner_radius=10, font=app.f_btn, fg_color=SURFACE_2,

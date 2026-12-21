@@ -9,14 +9,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -38,7 +34,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -57,9 +52,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,7 +67,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -83,6 +74,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import coil3.compose.AsyncImage
 import com.oscargrs.clipik.ClipikViewModel
 import com.oscargrs.clipik.LoginActivity
@@ -91,53 +97,106 @@ import com.oscargrs.clipik.Mode
 import com.oscargrs.clipik.Site
 import com.oscargrs.clipik.Phase
 import com.oscargrs.clipik.Platform
-import com.oscargrs.clipik.R
 import com.oscargrs.clipik.UiState
 import com.oscargrs.clipik.UpdateInfo
 import com.oscargrs.clipik.Updater
 
 private val Card = RoundedCornerShape(20.dp)
-private val Field = RoundedCornerShape(14.dp)
+private val Painel = RoundedCornerShape(24.dp)
+private val Field = RoundedCornerShape(12.dp)
 
 @Composable
 fun ClipikScreen(vm: ClipikViewModel) {
     val s by vm.state.collectAsStateWithLifecycle()
+    val brilho = LocalCores.current.heroTop
     Box(
         Modifier
             .fillMaxSize()
             .background(Bg)
+            // o brilho da marca no topo, como nas telas do Pulso e da Vitrine
+            .background(Brush.verticalGradient(0f to brilho.copy(alpha = .22f), .42f to brilho.copy(alpha = 0f)))
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Header(s, vm)
-            InputCard(s, vm)
+            InputPanel(s, vm)
             s.error?.let { ErrorCard(it, vm::dismissError) }
             AnimatedVisibility(visible = s.info != null) {
                 s.info?.let { ResultCard(s, it, vm) }
             }
-            Spacer(Modifier.height(8.dp))
-            VersionFooter(s, vm)
+            if (s.info == null) Platforms()
+            About(s, vm)
         }
     }
     if (s.update != null) UpdateDialog(s, s.update!!, vm)
 }
 
+/** Título grande em Nunito, como os da família */
 @Composable
-private fun VersionFooter(s: UiState, vm: ClipikViewModel) {
+private fun Titulo(text: String, size: Int, modifier: Modifier = Modifier, color: Color = TextMain) = Text(
+    text, modifier, color = color, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold,
+    fontSize = size.sp, lineHeight = (size * 1.2f).sp, letterSpacing = (-0.3).sp,
+)
+
+/** Lista agrupada: superfície branca com linhas separadas por um fio */
+@Composable
+private fun Grupo(titulo: String? = null, linhas: List<@Composable () -> Unit>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        titulo?.let { Titulo(it, 20, Modifier.padding(start = 4.dp)) }
+        Column(Modifier.fillMaxWidth().clip(Card).background(Surface)) {
+            linhas.forEachIndexed { i, linha ->
+                if (i > 0) HorizontalDivider(Modifier.padding(start = 62.dp), color = Border)
+                linha()
+            }
+        }
+    }
+}
+
+/** Linha de lista: selo colorido, título e detalhe */
+@Composable
+private fun Linha(icon: ImageVector, cor: Color, titulo: String, detalhe: String, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(cor), Alignment.Center) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        Column(Modifier.padding(start = 16.dp).weight(1f)) {
+            Text(titulo, color = TextMain, fontSize = 16.sp, lineHeight = 21.sp)
+            Text(detalhe, color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        if (onClick != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Muted)
+    }
+}
+
+@Composable
+private fun Platforms() {
+    @Composable
+    fun linha(icon: ImageVector, p: Platform, detalhe: String) = Linha(icon, Color(p.color), p.label, detalhe)
+    Grupo("Funciona com", listOf(
+        { linha(Icons.Rounded.PlayArrow, Platform.YOUTUBE, "Vídeos, Shorts e músicas") },
+        { linha(Icons.Rounded.Close, Platform.X, "Posts com vídeo") },
+        { linha(Icons.Rounded.SportsEsports, Platform.TWITCH, "Clipes e vídeos salvos") },
+        { linha(Icons.Rounded.PhotoCamera, Platform.INSTAGRAM, "Reels e posts, inclusive carrosséis") },
+    ))
+}
+
+@Composable
+private fun About(s: UiState, vm: ClipikViewModel) {
     val context = LocalContext.current
     val version = remember { Updater.currentVersion(context) }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        TextButton(onClick = { vm.checkUpdate(manual = true) }) {
-            Text("Clipik v$version · Procurar atualizações", color = Muted, fontSize = 12.sp)
-        }
-        s.updateNote?.let { Text(it, color = Muted, fontSize = 12.sp) }
-    }
+    Grupo(linhas = listOf {
+        Linha(Icons.Rounded.Refresh, LocalCores.current.heroBase, "Procurar atualizações",
+            s.updateNote ?: "Clipik v$version") { vm.checkUpdate(manual = true) }
+    })
 }
 
 @Composable
@@ -150,10 +209,11 @@ private fun UpdateDialog(s: UiState, info: UpdateInfo, vm: ClipikViewModel) {
     }
     AlertDialog(
         onDismissRequest = { vm.dismissUpdate() },
+        shape = Painel,
         containerColor = Surface,
         title = {
             Column {
-                Text("Nova versão disponível!", color = TextMain, fontWeight = FontWeight.Bold)
+                Titulo("Nova versão disponível!", 22)
                 Text("Clipik ${info.version} · você tem a ${Updater.currentVersion(context)}",
                     color = Muted, fontSize = 13.sp)
             }
@@ -182,7 +242,7 @@ private fun UpdateDialog(s: UiState, info: UpdateInfo, vm: ClipikViewModel) {
             Button(
                 onClick = { if (!vm.startUpdate()) openPage() },
                 enabled = !downloading,
-                colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
             ) { Text(if (s.updateError != null) "Tentar de novo" else "Atualizar", fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
@@ -198,18 +258,14 @@ private fun UpdateDialog(s: UiState, info: UpdateInfo, vm: ClipikViewModel) {
 private fun Header(s: UiState, vm: ClipikViewModel) {
     var showAccounts by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(
-            painterResource(R.drawable.logo), contentDescription = null,
-            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
-        )
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text("Clipik", color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("YouTube, X, Twitch e Instagram", color = Muted, fontSize = 13.sp)
+        Column(Modifier.weight(1f)) {
+            Titulo("Clipik", 34)
+            Text("YouTube, X, Twitch e Instagram", color = Muted, fontSize = 15.sp)
         }
         IconButton(onClick = { showAccounts = true }) {
             Box {
-                Icon(Icons.Rounded.AccountCircle, "Contas", tint = if (s.accounts.isEmpty()) Muted else Accent,
-                    modifier = Modifier.size(30.dp))
+                Icon(Icons.Rounded.AccountCircle, "Contas", tint = TextMain,
+                    modifier = Modifier.size(28.dp))
                 if (s.accounts.isNotEmpty()) Box(
                     Modifier.size(10.dp).clip(CircleShape).background(Success).align(Alignment.BottomEnd)
                 )
@@ -227,8 +283,9 @@ private fun AccountsDialog(s: UiState, vm: ClipikViewModel, onClose: () -> Unit)
     }
     AlertDialog(
         onDismissRequest = onClose,
+        shape = Painel,
         containerColor = Surface,
-        title = { Text("Contas", color = TextMain, fontWeight = FontWeight.Bold) },
+        title = { Titulo("Contas", 24) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -270,102 +327,106 @@ private fun AccountsDialog(s: UiState, vm: ClipikViewModel, onClose: () -> Unit)
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Painel colorido do topo, com os círculos de luz do Pulso e da Vitrine */
 @Composable
-private fun InputCard(s: UiState, vm: ClipikViewModel) {
+private fun Hero(content: @Composable ColumnScope.() -> Unit) {
+    val c = LocalCores.current
+    Column(
+        Modifier.fillMaxWidth().clip(Painel).drawBehind {
+            drawRect(Brush.linearGradient(listOf(c.heroTop, c.heroBase),
+                start = Offset(size.width * .25f, 0f), end = Offset(size.width * .75f, size.height)))
+            drawCircle(Color.White.copy(alpha = .10f), 150.dp.toPx(), Offset(size.width - 50.dp.toPx(), 10.dp.toPx()))
+            drawCircle(Color.White.copy(alpha = .07f), 90.dp.toPx(), Offset(20.dp.toPx(), size.height - 10.dp.toPx()))
+        }.padding(24.dp),
+        content = content,
+    )
+}
+
+/** Botão do painel: branco (principal) ou translúcido (secundário) */
+@Composable
+private fun HeroButton(text: String, modifier: Modifier, icon: ImageVector? = null, primary: Boolean = false,
+                       enabled: Boolean = true, onClick: () -> Unit) {
+    val content = if (primary) LocalCores.current.heroBase else Color.White
+    val container = if (primary) Color.White else Color.White.copy(alpha = .18f)
+    Button(
+        onClick = onClick, enabled = enabled, modifier = modifier.height(48.dp), shape = Field,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = container, contentColor = content,
+            disabledContainerColor = container.copy(alpha = container.alpha * .6f),
+            disabledContentColor = content.copy(alpha = .7f)),
+    ) {
+        icon?.let { Icon(it, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun InputPanel(s: UiState, vm: ClipikViewModel) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     val focus = LocalFocusManager.current
-    val compact = s.info != null
+    val suave = Color.White.copy(alpha = .86f)
+    val azul = LocalCores.current.heroBase
 
-    Surface(color = Surface, shape = Card, border = BorderStroke(1.dp, Border)) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!compact) {
-                Box(
-                    Modifier.size(60.dp).clip(CircleShape).background(AccentSoft),
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Rounded.Download, null, tint = Accent, modifier = Modifier.size(30.dp)) }
-                Spacer(Modifier.height(12.dp))
-                Text("Cole um link ou compartilhe", color = TextMain, fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold)
-                Text("No app do vídeo, toque em Compartilhar › Clipik", color = Muted, fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 2.dp))
-                Spacer(Modifier.height(12.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(Platform.YOUTUBE, Platform.X, Platform.TWITCH, Platform.INSTAGRAM).forEach {
-                        Chip(it)
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
+    Hero {
+        if (s.info == null) {
+            Row(Modifier.fillMaxWidth()) {
+                Text("Baixar", color = suave, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Text("MP4 · MP3 · GIF", color = suave, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
+            Titulo("Cole um link", 38, Modifier.padding(top = 8.dp), color = Color.White)
+            Text("Ou, no app do vídeo, toque em Compartilhar e escolha o Clipik", color = suave, fontSize = 15.sp,
+                lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp, bottom = 18.dp))
+        } else {
+            Text("Baixar outro", color = suave, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(bottom = 12.dp))
+        }
 
-            OutlinedTextField(
-                value = s.url,
-                onValueChange = vm::setUrl,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = Field,
-                placeholder = { Text("Link do vídeo", color = Color(0xFF5B6578)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); vm.fetch() }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Bg, unfocusedContainerColor = Bg,
-                    focusedBorderColor = Accent, unfocusedBorderColor = Border,
-                    focusedTextColor = TextMain, unfocusedTextColor = TextMain,
-                ),
+        OutlinedTextField(
+            value = s.url,
+            onValueChange = vm::setUrl,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = Field,
+            placeholder = { Text("Link do vídeo") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); vm.fetch() }),
+            // o campo é branco também no tema escuro, como no Pulso
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
+                focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                focusedTextColor = azul, unfocusedTextColor = azul, cursorColor = azul,
+                focusedPlaceholderColor = Color(0xFF6B7587), unfocusedPlaceholderColor = Color(0xFF6B7587),
+            ),
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HeroButton("Colar", Modifier.weight(1f), Icons.Rounded.ContentPaste) {
+                val text = clipboard.getText()?.text
+                if (!text.isNullOrBlank()) {
+                    vm.setUrl(ClipikViewModel.extractUrl(text) ?: text.trim()); focus.clearFocus(); vm.fetch()
+                }
+            }
+            HeroButton("Buscar", Modifier.weight(1f), primary = true,
+                enabled = s.phase != Phase.FETCHING && s.phase != Phase.DOWNLOADING) { focus.clearFocus(); vm.fetch() }
+        }
+
+        if (!s.engineReady || s.phase == Phase.FETCHING) {
+            Spacer(Modifier.height(16.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                color = Color.White, trackColor = Color.White.copy(alpha = .25f))
+            Text(
+                if (!s.engineReady) "Preparando o motor de download (só demora na primeira vez)…"
+                else "Analisando o vídeo…",
+                color = suave, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)
             )
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        val text = clipboard.getText()?.text
-                        if (!text.isNullOrBlank()) {
-                            vm.setUrl(ClipikViewModel.extractUrl(text) ?: text.trim()); focus.clearFocus(); vm.fetch()
-                        }
-                    },
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    shape = Field,
-                    border = BorderStroke(1.dp, Border),
-                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Surface2, contentColor = TextMain),
-                ) {
-                    Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp)); Text("Colar")
-                }
-                Button(
-                    onClick = { focus.clearFocus(); vm.fetch() },
-                    enabled = s.phase != Phase.FETCHING && s.phase != Phase.DOWNLOADING,
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    shape = Field,
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                ) { Text("Buscar", fontWeight = FontWeight.Bold) }
-            }
-
-            if (!s.engineReady || s.phase == Phase.FETCHING) {
-                Spacer(Modifier.height(14.dp))
-                LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-                    color = Accent, trackColor = Surface2)
-                Text(
-                    if (!s.engineReady) "Preparando o motor de download (só demora na primeira vez)…"
-                    else "Analisando o vídeo…",
-                    color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
-                )
-            }
         }
     }
 }
 
 @Composable
-private fun Chip(p: Platform) {
-    Text(
-        p.label, color = Color(p.color), fontSize = 12.sp,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Surface2)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    )
-}
-
-@Composable
 private fun ErrorCard(msg: String, onClose: () -> Unit) {
-    Surface(color = Color(0xFF2A1518), shape = Card, border = BorderStroke(1.dp, Color(0xFF5A2A30))) {
+    Surface(color = LocalCores.current.dangerSoft, shape = Card) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(msg, color = Danger, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
@@ -388,21 +449,22 @@ private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
         ) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    Surface(color = Surface, shape = Card, border = BorderStroke(1.dp, Border)) {
+    Surface(color = Surface, shape = Card) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             AsyncImage(
                 model = info.thumbnail, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Field)
                     .background(Surface2)
             )
             Spacer(Modifier.height(14.dp))
             Text(
-                info.platform.label, color = Color(info.platform.color), fontSize = 11.sp,
+                info.platform.label, color = Color.White, fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Surface2)
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(info.platform.color))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             )
-            Text(info.title, color = TextMain, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            Text(info.title, color = TextMain, fontSize = 20.sp, lineHeight = 25.sp, fontFamily = Nunito,
+                fontWeight = FontWeight.ExtraBold,
                 maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             val meta = listOfNotNull(
                 info.uploader, info.durationSec?.let(::fmtDuration), info.views?.let(::fmtViews),
@@ -411,21 +473,7 @@ private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
             if (meta.isNotEmpty()) Text(meta, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
 
             Spacer(Modifier.height(16.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(Mode.VIDEO to "Vídeo", Mode.AUDIO to "MP3", Mode.GIF to "GIF").forEachIndexed { i, (mode, label) ->
-                    SegmentedButton(
-                        selected = s.mode == mode,
-                        onClick = { vm.setMode(mode) },
-                        enabled = !busy,
-                        shape = SegmentedButtonDefaults.itemShape(i, 3),
-                        colors = SegmentedButtonDefaults.colors(
-                            activeContainerColor = Accent, activeContentColor = Color.White,
-                            inactiveContainerColor = Surface2, inactiveContentColor = TextMain,
-                            activeBorderColor = Border, inactiveBorderColor = Border,
-                        ),
-                    ) { Text(label) }
-                }
-            }
+            Segments(listOf(Mode.VIDEO to "Vídeo", Mode.AUDIO to "MP3", Mode.GIF to "GIF"), s.mode, !busy, vm::setMode)
             Spacer(Modifier.height(10.dp))
             when (s.mode) {
                 Mode.AUDIO -> Picker(
@@ -462,7 +510,7 @@ private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
                         modifier = Modifier.weight(1f).height(52.dp), shape = Field,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (paused) Accent else Surface2,
-                            contentColor = if (paused) Color.White else TextMain),
+                            contentColor = if (paused) OnAccent else TextMain),
                     ) {
                         Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null, Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
@@ -470,8 +518,8 @@ private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
                     }
                     OutlinedButton(
                         onClick = vm::cancel, modifier = Modifier.weight(1f).height(52.dp), shape = Field,
-                        border = BorderStroke(1.dp, Border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextMain),
+                        border = null,
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = Surface2, contentColor = TextMain),
                     ) { Text("Cancelar") }
                 }
 
@@ -479,12 +527,12 @@ private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
                     Button(
                         onClick = { s.saved.firstOrNull()?.let { open(context, it) } },
                         modifier = Modifier.weight(1f).height(52.dp), shape = Field,
-                        colors = ButtonDefaults.buttonColors(containerColor = Success),
+                        colors = ButtonDefaults.buttonColors(containerColor = Success, contentColor = OnAccent),
                     ) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Abrir", fontWeight = FontWeight.Bold) }
                     OutlinedButton(
                         onClick = { share(context, s.saved) },
                         modifier = Modifier.weight(1f).height(52.dp), shape = Field,
-                        border = BorderStroke(1.dp, Border),
+                        border = null,
                         colors = ButtonDefaults.outlinedButtonColors(containerColor = Surface2, contentColor = TextMain),
                     ) { Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Enviar") }
                 }
@@ -492,8 +540,26 @@ private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
                 else -> Button(
                     onClick = { askNotifications(); vm.download() }, enabled = s.engineReady,
                     modifier = Modifier.fillMaxWidth().height(52.dp), shape = Field,
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
                 ) { Text("Baixar", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+            }
+        }
+    }
+}
+
+/** Seletor da família: trilho cinza com a opção escolhida em destaque */
+@Composable
+private fun <T> Segments(options: List<Pair<T, String>>, selected: T, enabled: Boolean, onSelect: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(Field).background(Surface2).padding(3.dp).alpha(if (enabled) 1f else .6f)) {
+        options.forEach { (value, label) ->
+            val on = value == selected
+            Box(
+                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (on) LocalCores.current.segment else Color.Transparent)
+                    .selectable(on, enabled, Role.Tab) { onSelect(value) },
+                Alignment.Center,
+            ) {
+                Text(label, color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -541,13 +607,13 @@ private fun Picker(label: String, enabled: Boolean, options: List<Pair<String, (
         OutlinedButton(
             onClick = { open = true }, enabled = enabled,
             modifier = Modifier.fillMaxWidth().height(48.dp), shape = Field,
-            border = BorderStroke(1.dp, Border),
+            border = null,
             colors = ButtonDefaults.outlinedButtonColors(containerColor = Surface2, contentColor = TextMain),
         ) {
             Text(label, modifier = Modifier.weight(1f))
             Icon(Icons.Rounded.ExpandMore, null)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Surface2) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Surface) {
             options.forEach { (text, action) ->
                 DropdownMenuItem(text = { Text(text, color = TextMain) }, onClick = { action(); open = false })
             }
