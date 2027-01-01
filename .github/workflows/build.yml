@@ -1,0 +1,92 @@
+name: Build
+# Compila o Clipik.exe e os APKs e guarda como artefatos. Não publica release.
+on:
+  push:
+    branches: ["claude/build-**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Gerar Clipik.exe
+        shell: powershell
+        run: |
+          Remove-Item dist\Clipik.exe
+          powershell -ExecutionPolicy Bypass -File .\build.ps1
+          if (-not (Test-Path dist\Clipik.exe)) { exit 1 }
+          (Get-FileHash dist\Clipik.exe).Hash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/Clipik.exe
+          if-no-files-found: error
+      - name: O exe abre
+        shell: powershell
+        run: |
+          $p = Start-Process dist\Clipik.exe -PassThru
+          Start-Sleep 15
+          if ($p.HasExited) { Write-Host "fechou com codigo $($p.ExitCode)"; exit 1 }
+          Write-Host "aberto"; Stop-Process -Id $p.Id -Force
+      - name: GIF e video do X (codigo real do app)
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          cat > "$RUNNER_TEMP/teste.py" <<'PY'
+          import glob, os, sys
+          sys.path.insert(0, os.getcwd())
+          import app, yt_dlp
+          from PIL import Image
+          url = "https://x.com/literallymecats/status/2138537555763343437/video/1?s=09"
+          C = app.Clipik
+          class Falso:
+              _download_worker = C._download_worker
+              ydl_opts = C.ydl_opts
+              _progress_hook = C._progress_hook
+              _pp_hook = C._pp_hook
+              browser_name = "Sem login"; pause_requested = False; entry_count = 1
+              out_folder = os.path.join(os.environ["RUNNER_TEMP"], "saida")
+              resultado = None
+              class pause_btn: pack_forget = None
+              def _set_progress(self, *a): pass
+              def _ffmpeg_progress(self, *a): pass
+              def download_done(self): self.resultado = "ok"
+              def download_failed(self, msg): self.resultado = "ERRO " + msg
+              def download_paused(self, *a): self.resultado = "pausado"
+              def ui(self, fn, *a):
+                  if fn: fn(*a)
+          f = Falso()
+          with yt_dlp.YoutubeDL({**f.ydl_opts(), "noplaylist": True}) as y:
+              f.info, media = app.extract_media_info(y, url)
+          print("link usado:", media)
+          for args in ((media, "gif", "480 px", (0, 5)), (media, "video", "Melhor disponível", None)):
+              f._download_worker(*args); print(args[1], f.resultado)
+              if f.resultado != "ok": sys.exit(1)
+          arqs = glob.glob(f.out_folder + "/*"); print(arqs)
+          g = Image.open(next(a for a in arqs if a.endswith(".gif")))
+          print("gif", g.size, g.n_frames, "quadros"); assert g.n_frames > 1
+          PY
+          .venv/Scripts/python.exe "$RUNNER_TEMP/teste.py"
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      # Sem a chave de assinatura: serve só para conferir que compila.
+      - name: Compilar APKs
+        working-directory: android
+        run: bash ./gradlew assembleRelease --no-daemon --stacktrace
+      - run: find android/app/build/outputs/apk -name '*.apk' -exec ls -la {} +
