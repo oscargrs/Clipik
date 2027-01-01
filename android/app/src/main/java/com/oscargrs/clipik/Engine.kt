@@ -105,18 +105,22 @@ object Engine {
     // ------------------------------------------------------------------ info
     suspend fun fetchInfo(context: Context, url: String): MediaInfo = withContext(Dispatchers.IO) {
         awaitReady()
-        val request = YoutubeDLRequest(url).apply {
-            addOption("--dump-single-json")
-            addOption("--no-playlist")
-            addOption("--no-warnings")
-            Accounts.cookiesFile(context)?.let { addOption("--cookies", it.absolutePath) }
-        }
-        val response = try {
-            YoutubeDL.getInstance().execute(request, "info")
+        // Links do X terminados em /video/1 falham quando a mídia é um GIF (o yt-dlp só aceita
+        // vídeo nesse formato de link); nesse caso tentamos de novo com o link do post.
+        var mediaUrl = url
+        val json = try {
+            try {
+                dumpJson(context, url)
+            } catch (e: Exception) {
+                val post = X_MEDIA_RE.find(url)?.groupValues?.get(1)
+                if (post == null || "is not a video" !in e.message.orEmpty()) throw e
+                mediaUrl = post
+                dumpJson(context, post)
+            }
         } catch (e: Exception) {
             throw ClipikException(friendlyError(e.message.orEmpty()))
         }
-        val root = JSONObject(response.out)
+        val root = JSONObject(json)
 
         var info = root
         var count = 1
@@ -145,7 +149,7 @@ object Engine {
         }
 
         MediaInfo(
-            url = url,
+            url = mediaUrl,
             title = info.optString("title").ifBlank { "Sem título" }.replace('\n', ' '),
             uploader = info.optString("uploader").ifBlank { info.optString("channel") }.ifBlank { null },
             thumbnail = info.optString("thumbnail").ifBlank { null },
@@ -156,6 +160,21 @@ object Engine {
             hasAudio = hasAudio,
             count = count,
         )
+    }
+
+    private val X_MEDIA_RE = Regex(
+        """^(https?://(?:[\w-]+\.)?(?:x|twitter)\.com/[^?#]+/status/\d+)/(?:video|photo)/\d+""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun dumpJson(context: Context, url: String): String {
+        val request = YoutubeDLRequest(url).apply {
+            addOption("--dump-single-json")
+            addOption("--no-playlist")
+            addOption("--no-warnings")
+            Accounts.cookiesFile(context)?.let { addOption("--cookies", it.absolutePath) }
+        }
+        return YoutubeDL.getInstance().execute(request, "info").out
     }
 
     // -------------------------------------------------------------- download

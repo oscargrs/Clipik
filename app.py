@@ -341,6 +341,22 @@ def extract_url(text):
     return m.group(0) if m else None
 
 
+X_MEDIA_RE = re.compile(r"(https?://(?:[\w-]+\.)?(?:x|twitter)\.com/[^?#]+/status/\d+)/(?:video|photo)/\d+", re.I)
+
+
+def extract_media_info(ydl, url):
+    """Busca as informações do link e devolve (info, link que funcionou).
+    Links do X terminados em /video/1 falham quando a mídia é um GIF (o yt-dlp só aceita
+    vídeo nesse formato de link); nesse caso tentamos de novo com o link do post."""
+    try:
+        return ydl.extract_info(url, download=False), url
+    except yt_dlp.utils.DownloadError as e:
+        m = X_MEDIA_RE.match(url)
+        if not m or "is not a video" not in str(e):
+            raise
+        return ydl.extract_info(m.group(1), download=False), m.group(1)
+
+
 def fmt_views(n):
     if not n:
         return None
@@ -601,6 +617,7 @@ class Clipik(*_Base):
         self.busy = False
         self.last_file = None
         self.current_url = None
+        self.media_url = None      # link usado no download (pode diferir do colado)
 
         self.title("Clipik")
         self.geometry("780x680")
@@ -656,7 +673,7 @@ class Clipik(*_Base):
             anchor="w", padx=4, pady=(0, 6))
         card = ctk.CTkFrame(self.platforms, fg_color=SURFACE, corner_radius=20)
         card.pack(fill="x")
-        icons = {"youtube": ("\ue768", "Vídeos e Shorts"), "twitter": ("X", "Posts com vídeo"),
+        icons = {"youtube": ("\ue768", "Vídeos e Shorts"), "twitter": ("X", "Vídeos e GIFs"),
                  "twitch": ("\ue7fc", "Clipes e VODs"), "instagram": ("\ue722", "Reels e posts")}
         for i, (key, (name, color)) in enumerate(PLATFORMS.items()):
             icon, detail = icons[key]
@@ -961,7 +978,7 @@ class Clipik(*_Base):
     def _fetch_worker(self, url):
         try:
             with yt_dlp.YoutubeDL({**self.ydl_opts(), "noplaylist": True}) as ydl:
-                info = ydl.extract_info(url, download=False)
+                info, media_url = extract_media_info(ydl, url)
                 count = 1
                 if info.get("_type") == "playlist":
                     # post com vários vídeos (carrossel do Instagram, thread do X...)
@@ -979,7 +996,7 @@ class Clipik(*_Base):
                         thumb = rounded_image(Image.open(BytesIO(data)), (480, 270), 24)
                     except Exception:
                         pass
-            self.ui(self.show_info, info, thumb, count)
+            self.ui(self.show_info, info, thumb, count, media_url)
         except Exception as e:
             msg = re.sub(r"^ERROR:\s*", "", str(e)).strip() or "Erro desconhecido"
             if msg == "LIVE":
@@ -993,8 +1010,9 @@ class Clipik(*_Base):
         self.set_busy(False)
         self.set_status(f"Não foi possível abrir esse link: {msg[:220]}", DANGER)
 
-    def show_info(self, info, thumb, count=1):
+    def show_info(self, info, thumb, count, media_url):
         self.info = info
+        self.media_url = media_url
         self.entry_count = count
         self.set_busy(False)
         self.set_status("")
@@ -1047,7 +1065,7 @@ class Clipik(*_Base):
                 self.p_label.configure(text=f"O vídeo só tem {fmt_duration(dur)}.", text_color=DANGER)
                 return
             gif = (start, int(self.gif_len.get().split()[0]))
-        self.launch_download((self.current_url, mode, self.quality.get(), gif))
+        self.launch_download((self.media_url, mode, self.quality.get(), gif))
 
     def launch_download(self, args):
         self.set_busy(True)

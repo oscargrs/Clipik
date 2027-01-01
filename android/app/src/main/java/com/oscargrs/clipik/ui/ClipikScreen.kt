@@ -183,7 +183,7 @@ private fun Platforms() {
     fun linha(icon: ImageVector, p: Platform, detalhe: String) = Linha(icon, Color(p.color), p.label, detalhe)
     Grupo("Funciona com", listOf(
         { linha(Icons.Rounded.PlayArrow, Platform.YOUTUBE, "Vídeos, Shorts e músicas") },
-        { linha(Icons.Rounded.Close, Platform.X, "Posts com vídeo") },
+        { linha(Icons.Rounded.Close, Platform.X, "Vídeos e GIFs") },
         { linha(Icons.Rounded.SportsEsports, Platform.TWITCH, "Clipes e vídeos salvos") },
         { linha(Icons.Rounded.PhotoCamera, Platform.INSTAGRAM, "Reels e posts, inclusive carrosséis") },
     ))
