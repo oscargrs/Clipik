@@ -142,7 +142,7 @@ def base_ydl_opts():
 # Atualizações: compara com a última release do GitHub e troca o próprio exe
 # ----------------------------------------------------------------------------
 
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.4.1"
 REPO = "oscargrs/Clipik"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 # CLIPIK_UPDATE_URL permite testar com um JSON local no lugar da API do GitHub

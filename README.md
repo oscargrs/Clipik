@@ -32,7 +32,7 @@ Grátis, open-source e sem anúncios · Windows e Android
 | | |
 |---|---|
 | 🖱️ **Arrastar e soltar** | Arraste o link do navegador (ou um atalho `.url`) para a janela e o vídeo carrega na hora. Também dá para colar com um clique. |
-| 🌐 **4 plataformas** | **YouTube**, **X/Twitter** (posts com vídeo), **Twitch** (clipes e VODs) e **Instagram** (reels e posts, inclusive carrosséis com vários vídeos). |
+| 🌐 **4 plataformas** | **YouTube**, **X/Twitter** (vídeos e GIFs), **Twitch** (clipes e VODs) e **Instagram** (reels e posts, inclusive carrosséis com vários vídeos). |
 | 🎬 **Vídeo em MP4** | Escolha a qualidade — de 144p a 4K, conforme o que o vídeo oferece. Arquivos que tocam em qualquer lugar: Windows, TV, celular. |
 | 🎵 **Música em MP3** | Extraia só o áudio em 128, 192 ou 320 kbps. |
 | 🎞️ **GIF** | Escolha de onde começar e a duração (3 a 30 s) e transforme o trecho em GIF animado, com cores otimizadas. |
@@ -161,7 +161,7 @@ O Clipik é um projeto **open-source** de [oscargrs](https://github.com/oscargrs
 ### Features
 
 - **Drag and drop** links (or `.url` shortcuts) onto the window, or paste with one click.
-- **4 platforms:** YouTube, X/Twitter (video posts), Twitch (clips and VODs) and Instagram (reels and posts, including multi-video carousels).
+- **4 platforms:** YouTube, X/Twitter (videos and GIFs), Twitch (clips and VODs) and Instagram (reels and posts, including multi-video carousels).
 - **MP4 video** from 144p up to 4K, playable anywhere.
 - **MP3 audio** at 128, 192 or 320 kbps.
 - **GIF**: pick a start time and length (3–30 s) and turn that clip into an animated GIF.
