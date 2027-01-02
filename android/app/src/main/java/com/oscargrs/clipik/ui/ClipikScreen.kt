@@ -537,11 +537,19 @@ private fun ResultCard(s: UiState, info: MediaInfo, vm: ClipikViewModel) {
                     ) { Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Enviar") }
                 }
 
-                else -> Button(
-                    onClick = { askNotifications(); vm.download() }, enabled = s.engineReady,
-                    modifier = Modifier.fillMaxWidth().height(52.dp), shape = Field,
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
-                ) { Text("Baixar", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // No GIF, além do trecho escolhido, dá para transformar o vídeo inteiro
+                    if (s.mode == Mode.GIF) OutlinedButton(
+                        onClick = { askNotifications(); vm.download(fullGif = true) }, enabled = s.engineReady,
+                        modifier = Modifier.weight(1f).height(52.dp), shape = Field, border = null,
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = Surface2, contentColor = TextMain),
+                    ) { Text("GIF completo", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    Button(
+                        onClick = { askNotifications(); vm.download() }, enabled = s.engineReady,
+                        modifier = Modifier.weight(1f).height(52.dp), shape = Field,
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
+                    ) { Text("Baixar", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                }
             }
         }
     }
@@ -596,7 +604,7 @@ private fun GifOptions(s: UiState, vm: ClipikViewModel, enabled: Boolean) {
             label = "Largura ${s.gifWidth} px", enabled = enabled,
             options = ClipikViewModel.GIF_WIDTHS.map { "$it px" to { vm.setGifWidth(it) } },
         )
-        Text("O GIF pega só esse trecho do vídeo (sem som).", color = Muted, fontSize = 12.sp)
+        Text("Baixar pega só esse trecho; GIF completo pega o vídeo todo (sem som).", color = Muted, fontSize = 12.sp)
     }
 }
 

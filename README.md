@@ -35,7 +35,7 @@ Grátis, open-source e sem anúncios · Windows e Android
 | 🌐 **4 plataformas** | **YouTube**, **X/Twitter** (vídeos e GIFs), **Twitch** (clipes e VODs) e **Instagram** (reels e posts, inclusive carrosséis com vários vídeos). |
 | 🎬 **Vídeo em MP4** | Escolha a qualidade — de 144p a 4K, conforme o que o vídeo oferece. Arquivos que tocam em qualquer lugar: Windows, TV, celular. |
 | 🎵 **Música em MP3** | Extraia só o áudio em 128, 192 ou 320 kbps. |
-| 🎞️ **GIF** | Escolha de onde começar e a duração (3 a 30 s) e transforme o trecho em GIF animado, com cores otimizadas. |
+| 🎞️ **GIF** | Escolha de onde começar e a duração (3 a 30 s) e transforme o trecho em GIF animado, com cores otimizadas — ou clique em **GIF completo** para transformar o vídeo inteiro. |
 | ⏸️ **Pausar e continuar** | Pause um download e continue depois de onde parou. |
 | 🔐 **Login pelo navegador** | Para posts que exigem conta (comum no Instagram), o Clipik usa o login que você já tem no navegador. |
 | 📊 **Progresso em tempo real** | Porcentagem, velocidade e tempo restante; no fim, **Mostrar arquivo** abre a pasta com o arquivo selecionado. |
@@ -164,7 +164,7 @@ O Clipik é um projeto **open-source** de [oscargrs](https://github.com/oscargrs
 - **4 platforms:** YouTube, X/Twitter (videos and GIFs), Twitch (clips and VODs) and Instagram (reels and posts, including multi-video carousels).
 - **MP4 video** from 144p up to 4K, playable anywhere.
 - **MP3 audio** at 128, 192 or 320 kbps.
-- **GIF**: pick a start time and length (3–30 s) and turn that clip into an animated GIF.
+- **GIF**: pick a start time and length (3–30 s) and turn that clip into an animated GIF, or hit **GIF completo** to convert the whole video.
 - **Pause and resume** downloads.
 - **Browser login** for posts that require an account (common on Instagram).
 - **Automatic updates:** when a new version is out, Clipik asks and updates itself with one click.

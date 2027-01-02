@@ -19,6 +19,8 @@ data class DownloadJob(
     val gifWidth: Int = 480,
     val gifStart: Int = 0,
     val gifLength: Int = 5,
+    /** GIF do vídeo inteiro (ignora início e duração) */
+    val gifFull: Boolean = false,
     val id: Long = System.currentTimeMillis(),
 )
 

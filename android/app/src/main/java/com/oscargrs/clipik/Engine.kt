@@ -202,7 +202,7 @@ object Engine {
         val work = workDir(context, job).apply { mkdirs() }
         val suffix = when (job.mode) {
             Mode.AUDIO -> " [${job.kbps}kbps]"
-            Mode.GIF -> " [GIF ${job.gifStart}s]"
+            Mode.GIF -> if (job.gifFull) " [GIF]" else " [GIF ${job.gifStart}s]"
             Mode.VIDEO -> job.height?.let { " [${it}p]" } ?: ""
         }
         val name = if (info.platform == Platform.YOUTUBE) "%(title).120B$suffix.%(ext)s"
@@ -225,9 +225,9 @@ object Engine {
                     addOption("--audio-quality", "${job.kbps}K")
                 }
                 Mode.GIF -> {
-                    // só o trecho escolhido, convertido com paleta própria (cores boas, tamanho ok)
+                    // o trecho escolhido (ou o vídeo todo), convertido com paleta própria
                     addOption("-f", "bv*[height<=720]/b[height<=720]/bv*/b")
-                    addOption("--download-sections", "*${job.gifStart}-${job.gifStart + job.gifLength}")
+                    if (!job.gifFull) addOption("--download-sections", "*${job.gifStart}-${job.gifStart + job.gifLength}")
                     addOption("--recode-video", "gif")
                     addOption("--postprocessor-args", "VideoConvertor:-an -vf ${gifFilter(job.gifWidth)} -loop 0")
                 }

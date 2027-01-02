@@ -130,7 +130,7 @@ class ClipikViewModel(app: Application) : AndroidViewModel(app) {
         return Phase.READY
     }
 
-    fun download() {
+    fun download(fullGif: Boolean = false) {
         val s = _state.value
         val info = s.info ?: return
         if (s.phase == Phase.DOWNLOADING || s.phase == Phase.PAUSED) return
@@ -139,7 +139,7 @@ class ClipikViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         var start = 0
-        if (s.mode == Mode.GIF) {
+        if (s.mode == Mode.GIF && !fullGif) {
             start = parseTime(s.gifStart) ?: run {
                 _state.update { it.copy(error = "Início do GIF inválido. Use minutos:segundos, ex.: 1:05") }
                 return
@@ -151,7 +151,8 @@ class ClipikViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         _state.update { it.copy(error = null) }
-        Downloads.start(getApplication(), DownloadJob(info, s.mode, s.height, s.kbps, s.gifWidth, start, s.gifLength))
+        Downloads.start(getApplication(), DownloadJob(info, s.mode, s.height, s.kbps, s.gifWidth, start, s.gifLength,
+            gifFull = s.mode == Mode.GIF && fullGif))
     }
 
     fun pause() = Downloads.pause()

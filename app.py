@@ -142,7 +142,7 @@ def base_ydl_opts():
 # Atualizações: compara com a última release do GitHub e troca o próprio exe
 # ----------------------------------------------------------------------------
 
-APP_VERSION = "2.4.1"
+APP_VERSION = "2.5.0"
 REPO = "oscargrs/Clipik"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 # CLIPIK_UPDATE_URL permite testar com um JSON local no lugar da API do GitHub
@@ -763,6 +763,11 @@ class Clipik(*_Base):
         self.pause_btn = ctk.CTkButton(bottom, text="Pausar", width=96, height=46, corner_radius=12,
                                        font=self.f_btn, fg_color=SURFACE_2, hover_color=BORDER,
                                        text_color=TEXT, command=self.pause_download)
+        # Só no modo GIF: transforma o vídeo inteiro em GIF, sem escolher início e duração
+        self.full_gif_btn = ctk.CTkButton(bottom, text="GIF completo", width=128, height=46,
+                                          corner_radius=12, font=self.f_btn, fg_color=SURFACE_2,
+                                          hover_color=BORDER, text_color=TEXT,
+                                          command=lambda: self.start_download(full_gif=True))
 
         prog = ctk.CTkFrame(bottom, fg_color="transparent")
         prog.pack(side="left", fill="x", expand=True, padx=(0, 18))
@@ -861,6 +866,7 @@ class Clipik(*_Base):
         state = "disabled" if busy else "normal"
         self.search_btn.configure(state=state)
         self.dl_btn.configure(state=state)
+        self.full_gif_btn.configure(state=state)
         self.mode.configure(state=state)
         self.quality.configure(state=state)
         self.gif_start.configure(state=state)
@@ -959,11 +965,18 @@ class Clipik(*_Base):
     def reset_download_button(self):
         self.paused_args = None
         self.pause_btn.pack_forget()
+        self.show_full_gif_button(self.mode.get() == "GIF")
         self.dl_btn.configure(text="Baixar", fg_color=ACCENT, hover_color=ACCENT_HOVER,
                               command=self.start_download)
         self.p_bar.configure(progress_color=ACCENT)
         self.p_bar.set(0)
         self.p_label.configure(text="Pronto para baixar", text_color=MUTED)
+
+    def show_full_gif_button(self, show):
+        if show:
+            self.full_gif_btn.pack(side="right", padx=(0, 8), after=self.dl_btn)
+        else:
+            self.full_gif_btn.pack_forget()
 
     # ----------------------------------------------------- buscar informações
     def fetch(self):
@@ -1046,7 +1059,7 @@ class Clipik(*_Base):
         self.fit_height()
 
     # --------------------------------------------------------------- download
-    def start_download(self):
+    def start_download(self, full_gif=False):
         if not self.info or self.busy:
             return
         mode = {"Vídeo": "video", "Áudio MP3": "audio", "GIF": "gif"}[self.mode.get()]
@@ -1054,7 +1067,9 @@ class Clipik(*_Base):
             self.p_label.configure(text="Esse vídeo não tem áudio para virar MP3.", text_color=DANGER)
             return
         gif = None
-        if mode == "gif":
+        if mode == "gif" and full_gif:
+            gif = "full"
+        elif mode == "gif":
             start = parse_time(self.gif_start.get())
             if start is None:
                 self.p_label.configure(text="Início inválido. Use minutos:segundos, ex.: 1:05",
@@ -1081,6 +1096,10 @@ class Clipik(*_Base):
             self.pause_btn.pack(side="right", padx=(0, 8), after=self.dl_btn)
         self.dl_btn.configure(text="Baixar", fg_color=ACCENT, hover_color=ACCENT_HOVER,
                               command=self.start_download)
+        if args[3] == "full":
+            dur = self.info.get("duration")
+            if dur and dur > 60:
+                self.p_label.configure(text=f"Preparando… um GIF de {fmt_duration(dur)} pode ficar pesado")
         threading.Thread(target=self._download_worker, args=args, daemon=True).start()
 
     def pause_download(self):
@@ -1118,8 +1137,7 @@ class Clipik(*_Base):
                 suffix = f" [{kbps}kbps]"
             elif mode == "gif":
                 width = int(choice.split()[0])
-                start, length = gif
-                suffix = f" [GIF {start}s]"
+                suffix = " [GIF]" if gif == "full" else f" [GIF {gif[0]}s]"
             else:
                 height = choice.rstrip("p") if choice[:-1].isdigit() else None
                 suffix = f" [{choice}]" if height else ""
@@ -1150,14 +1168,16 @@ class Clipik(*_Base):
                                         "preferredquality": kbps}],
                 })
             elif mode == "gif":
-                # baixa só o trecho escolhido e converte com paleta otimizada (cores bem melhores)
+                # baixa o trecho escolhido (ou o vídeo todo) e converte com paleta otimizada
                 opts.update({
                     "format": "bv*[height<=720]/b[height<=720]/bv*/b",
-                    "download_ranges": download_range_func(None, [(start, start + length)]),
                     "postprocessors": [{"key": "FFmpegVideoConvertor", "preferedformat": "gif"}],
                     "postprocessor_args": {"videoconvertor": ["-an", "-vf", gif_filter(width),
                                                               "-loop", "0"]},
                 })
+                if gif != "full":
+                    start, length = gif
+                    opts["download_ranges"] = download_range_func(None, [(start, start + length)])
             else:
                 h = f"[height<={height}]" if height else ""
                 opts.update({
@@ -1217,6 +1237,7 @@ class Clipik(*_Base):
     def download_done(self):
         self.set_busy(False)
         self.pause_btn.pack_forget()
+        self.show_full_gif_button(False)
         self.p_bar.configure(progress_color=SUCCESS)
         self.p_bar.set(1)
         self.p_label.configure(text="Download concluído!", text_color=SUCCESS)
